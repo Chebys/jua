@@ -55,3 +55,15 @@ throws(fun(){ 1 - Adder() }, '没有 __sub 时仍然报错')
 
 let Less = class({__lt(self, o){ return true }})
 eq(1 < Less(), true, '回退到右操作数的 __lt')
+
+// 尾随字符串调用只跟在可调用形式上
+let afterNum = 1
+'abc':len()
+eq(afterNum, 1, '字面量后面的字符串是下一条语句，不是尾随实参')
+
+fun trailing(v){ return 'got ' + v }
+eq(trailing 'x', 'got x', '变量名可以接尾随字符串')
+eq(trailing "y", 'got y', '变量名可以接尾随模板')
+let withMeth = {one = fun(v){ return 'one:' + v }, m(self, v){ return v }}
+eq(withMeth.one 'z', 'one:z', '属性引用可以接尾随字符串')
+eq(withMeth:m 'w', 'w', '方法包装可以接尾随字符串')

@@ -17,7 +17,9 @@ def 'test'(v){
 }
 test('hello')
 
-def 'jua' 'a joke'
+// 字面字符串不在可作被调者的形式里，不能直接接尾随实参；
+// 这里靠 String.__call 把 "jua" 变成可调用对象，再显式传参。
+def(('jua')('a joke'))
 print("jua is $jua")
 
 fun If(cb){

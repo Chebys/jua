@@ -699,6 +699,17 @@ Expr* parsePrimary(TokensReader& reader){
         throw unexpected(start->str, "<primary>");
     }
 }
+// 尾随实参（字面字符串、块、函数体）只跟在可调用的形式上。
+// 数字、字符串、对象、数组等字面量后面紧跟一个字符串，是两条语句，不是调用：
+//   let n = 1
+//   'abc':len()        -- 不能被解析成 1('abc'):len()
+static bool isCallableForm(Expr* e){
+    return dynamic_cast<Varname*>(e) != nullptr      // f 'x'
+        || dynamic_cast<OptionalPropRef*>(e) != nullptr // a.b 'x'、a?.b 'x'
+        || dynamic_cast<MethWrapper*>(e) != nullptr  // a:m 'x'
+        || dynamic_cast<Subscription*>(e) != nullptr // a[0] 'x'
+        || dynamic_cast<Call*>(e) != nullptr;        // f() 'x'
+}
 Expr* parsePrimaryTail(Expr* start, TokensReader& reader){
     auto next = reader.preview();
     if(!next)return start;
@@ -755,6 +766,7 @@ Expr* parsePrimaryTail(Expr* start, TokensReader& reader){
 			return parsePrimaryTail(expr, reader);
         }
         case Token::BRACE:{
+            if(!isCallableForm(start))return start;
             reader.read();
             auto cl = static_cast<Enclosure*>(next);
             auto stmts = parseStatements(cl->reader);
@@ -767,12 +779,14 @@ Expr* parsePrimaryTail(Expr* start, TokensReader& reader){
         case Token::STR:{
             //尾随字符串实参：实参是“以该字面字符串开头的整个表达式”，
             //而不是只有那个字面量。否则 throw 'a' + b 会被解析成 (throw 'a') + b。
+            if(!isCallableForm(start))return start;
             auto expr = parseExpr(reader);
             auto call = new Call(start, new FlexibleList({expr}));
             return parsePrimaryTail(call, reader);
         }
         case Token::DQ_STR:{
             //同上，适用于字符串模板：print "$x" / throw "bad: $why"
+            if(!isCallableForm(start))return start;
             auto expr = parseExpr(reader);
             auto call = new Call(start, new FlexibleList({expr}));
             return parsePrimaryTail(call, reader);

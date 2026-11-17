@@ -11,6 +11,7 @@ VM::VM(){
     modules["math"] = makeMath();
     modules["json"] = makeJSON();
     modules["date"] = makeDate();
+    modules["regex"] = makeRegex();
 }
 
 void VM::run(const string& script){
@@ -341,6 +342,24 @@ Object* VM::makeNumberProto(){
     proto->setProp("decodeFloat64", makeDecodeFunc(decode<double>));
     return proto;
 }
+// 字符串模式的替换占位符：$$ $& $` $'。
+// 没有捕获组，因此 $1-$9 与 $<name> 原样保留（同 JS 在没有对应组时的行为）。
+static string expandStringReplacement(const string& tpl, const string& input,
+                                     size_t pos, size_t len){
+    string out;
+    for(size_t i = 0; i < tpl.size(); i++){
+        if(tpl[i] != '$'){ out.push_back(tpl[i]); continue; }
+        if(i + 1 >= tpl.size()){ out.push_back('$'); break; }
+        char d = tpl[++i];
+        if(d == '$'){ out.push_back('$'); }
+        else if(d == '&'){ out += input.substr(pos, len); }
+        else if(d == '`'){ out += input.substr(0, pos); }
+        else if(d == '\''){ out += input.substr(pos + len); }
+        else { out.push_back('$'); out.push_back(d); }
+    }
+    return out;
+}
+
 Object* VM::makeStringProto(){
     auto proto = buildClass([this](jualist& args){
         string value;
@@ -432,6 +451,263 @@ Object* VM::makeStringProto(){
         if(args.size() < 2)throw new JuaError("String.getItem() requires 2 arguments");
         if(args[0]->type != Value::Str)throw new JuaError("String.getItem() called on non-string value");
         return args[0]->getItem(args[1]);
+    }));
+    proto->setProp("match", makeFunc([this](jualist& args){
+        if(args.size() < 2) throw new JuaTypeError("String.match() requires 2 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.match() called on non-string value");
+        auto pat = args[1];
+        Value* regex = pat;
+        if(pat->type == Value::Str){
+            regex = buildRegexInstance(static_cast<String*>(pat)->value, "");
+        }
+        auto fn = regex->getMetaMethod("__match");
+        if(!fn) throw new JuaTypeError("String.match(): pattern has no __match");
+        return fn->call({regex, self});
+    }));
+    proto->setProp("matchAll", makeFunc([this](jualist& args){
+        if(args.size() < 2) throw new JuaTypeError("String.matchAll() requires 2 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.matchAll() called on non-string value");
+        auto pat = args[1];
+        Value* regex = pat;
+        if(pat->type == Value::Str){
+            regex = buildRegexInstance(static_cast<String*>(pat)->value, "g");
+        }
+        // 要求带 g 标志
+        auto rcr = asRegex(regex);
+        if(!rcr) throw new JuaTypeError("String.matchAll(): pattern is not a regex");
+        {
+            auto fv = rcr->getOwn("flags");
+            string fs = (fv && fv->type == Value::Str) ? static_cast<String*>(fv)->value : string();
+            if(fs.find('g') == string::npos)
+                throw new JuaTypeError("String.matchAll(): regex must have global flag 'g'");
+        }
+        // 一次性迭代器：next 挂在共享的 MatchAllIterProto 上（元方法只查原型）
+        string input = static_cast<String*>(self)->value;
+        auto iter = new Object(this, MatchAllIterProto);
+        iter->setProp("_re", regex);
+        iter->setProp("_input", new String(this, input));
+        iter->setProp("_pos", new Number(this, 0));
+        return iter;
+    }));
+    proto->setProp("search", makeFunc([this](jualist& args){
+        if(args.size() < 2) throw new JuaTypeError("String.search() requires 2 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.search() called on non-string value");
+        auto pat = args[1];
+        Value* regex = pat;
+        if(pat->type == Value::Str){
+            regex = buildRegexInstance(static_cast<String*>(pat)->value, "");
+        }
+        auto cr = asRegex(regex);
+        if(!cr) throw new JuaTypeError("String.search(): pattern is not a regex");
+        string input = static_cast<String*>(self)->value;
+        std::smatch m;
+        if(!doMatch(cr, input, 0, false, m)) return new Number(this, -1);
+        return new Number(this, (double)(m[0].first - input.begin()));
+    }));
+    proto->setProp("replace", makeFunc([this](jualist& args) -> Value* {
+        if(args.size() < 3) throw new JuaTypeError("String.replace() requires 3 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.replace() called on non-string value");
+        string input = static_cast<String*>(self)->value;
+        auto pat = args[1];
+        auto repl = args[2];
+        bool isRegex = (pat->type == Value::Obj && asRegex(pat) != nullptr);
+        bool global;
+        Value* regex = nullptr;
+        Regex* cr = nullptr;
+        if(isRegex){
+            regex = pat;
+            cr = asRegex(regex);
+            auto fv = cr->getOwn("flags");
+            string fs = (fv && fv->type == Value::Str) ? static_cast<String*>(fv)->value : string();
+            global = fs.find('g') != string::npos;
+        }
+        // 字符串模式：只替换第一个出现
+        if(!isRegex){
+            if(pat->type != Value::Str)
+                throw new JuaTypeError("String.replace(): pattern must be string or regex");
+            string needle = static_cast<String*>(pat)->value;
+            auto pos = input.find(needle);
+            if(pos == string::npos) return new String(this, input);
+            string before = input.substr(0, pos);
+            string after = input.substr(pos + needle.size());
+            string mid;
+            if(repl->type == Value::Str){
+                // 字符串模式同样支持占位符，只是没有捕获组
+                mid = expandStringReplacement(static_cast<String*>(repl)->value, input, pos, needle.size());
+            }else if(repl->type == Value::Func){
+                jualist callArgs;
+                callArgs.push_back(new String(this, needle));
+                callArgs.push_back(new Number(this, (double)pos));
+                callArgs.push_back(new String(this, input));
+                auto r = static_cast<Function*>(repl)->call(callArgs);
+                mid = r ? r->toString() : string();
+            }else{
+                throw new JuaTypeError("String.replace(): replacement must be string or function");
+            }
+            return new String(this, before + mid + after);
+        }
+        // regex 模式
+        string out;
+        size_t pos = 0;
+        bool replIsFn = (repl->type == Value::Func);
+        string replStr = replIsFn ? string() : repl->toString();
+        while(pos <= input.size()){
+            std::smatch m;
+            if(!doMatch(cr, input, (int64_t)pos, false, m)) break;
+            size_t matchStart = (size_t)(m[0].first - input.begin());
+            size_t matchEnd = (size_t)(m[0].second - input.begin());
+            out.append(input, pos, matchStart - pos);
+            string mid;
+            if(replIsFn){
+                jualist callArgs;
+                callArgs.push_back(new String(this, m[0].str()));
+                for(size_t i = 1; i < m.size(); i++){
+                    if(m[i].matched) callArgs.push_back(new String(this, m[i].str()));
+                    else callArgs.push_back(Null::getInst());
+                }
+                callArgs.push_back(new Number(this, (double)matchStart));
+                callArgs.push_back(new String(this, input));
+                auto r = static_cast<Function*>(repl)->call(callArgs);
+                mid = r ? r->toString() : string();
+            }else{
+                mid = applyReplacement(replStr, m, input, cr);
+            }
+            out += mid;
+            if(!global){
+                out.append(input, matchEnd, string::npos);
+                return new String(this, out);
+            }
+            if(matchEnd == matchStart){
+                // 空匹配：附加当前字节并前进
+                if(matchEnd < input.size()) out.push_back(input[matchEnd]);
+                pos = matchEnd + 1;
+            }else{
+                pos = matchEnd;
+            }
+        }
+        if(pos <= input.size()) out.append(input, pos, string::npos);
+        return new String(this, out);
+    }));
+    proto->setProp("replaceAll", makeFunc([this](jualist& args) -> Value* {
+        if(args.size() < 3) throw new JuaTypeError("String.replaceAll() requires 3 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.replaceAll() called on non-string value");
+        auto pat = args[1];
+        auto repl = args[2];
+        bool isRegex = (pat->type == Value::Obj && asRegex(pat) != nullptr);
+        if(isRegex){
+            auto cr = asRegex(pat);
+            auto fv = cr->getOwn("flags");
+            string fs = (fv && fv->type == Value::Str) ? static_cast<String*>(fv)->value : string();
+            if(fs.find('g') == string::npos)
+                throw new JuaTypeError("String.replaceAll(): regex must have global flag 'g'");
+        }
+        // 复用 replace 的逻辑：对字符串模式也全局替换
+        if(!isRegex){
+            if(pat->type != Value::Str)
+                throw new JuaTypeError("String.replaceAll(): pattern must be string or regex");
+            string input = static_cast<String*>(self)->value;
+            string needle = static_cast<String*>(pat)->value;
+            if(needle.empty())
+                throw new JuaTypeError("String.replaceAll(): pattern must not be empty");
+            bool replIsFn = (repl->type == Value::Func);
+            string replStr = replIsFn ? string() : repl->toString();
+            string out;
+            size_t pos = 0;
+            while(pos < input.size()){
+                auto f = input.find(needle, pos);
+                if(f == string::npos){ out.append(input, pos, string::npos); break; }
+                out.append(input, pos, f - pos);
+                if(replIsFn){
+                    jualist ca;
+                    ca.push_back(new String(this, needle));
+                    ca.push_back(new Number(this, (double)f));
+                    ca.push_back(new String(this, input));
+                    auto r = static_cast<Function*>(repl)->call(ca);
+                    out += r ? r->toString() : string();
+                }else{
+                    out += expandStringReplacement(replStr, input, f, needle.size());
+                }
+                pos = f + needle.size();
+            }
+            return new String(this, out);
+        }
+        // regex 模式：调用 replace 但强制 global（已校验带 g），直接委托
+        jualist inner = {self, pat, repl};
+        return StringProto->getProp("replace")->call(inner);
+    }));
+    proto->setProp("split", makeFunc([this](jualist& args) -> Value* {
+        if(args.size() < 2) throw new JuaTypeError("String.split() requires at least 2 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.split() called on non-string value");
+        string input = static_cast<String*>(self)->value;
+        int64_t limit = -1;
+        if(args.size() >= 3){
+            if(args[2]->type != Value::Num)
+                throw new JuaTypeError("String.split(): limit must be a number");
+            limit = (int64_t)static_cast<Number*>(args[2])->value;
+        }
+        auto pat = args[1];
+        jualist result;
+        auto pushSeg = [&](const string& s){
+            if(limit < 0 || (int64_t)result.size() < limit)
+                result.push_back(new String(this, s));
+        };
+        // null/空串分隔符：按字节拆分
+        if(pat->type == Value::Null || (pat->type == Value::Str && static_cast<String*>(pat)->value.empty())){
+            for(size_t i = 0; i < input.size(); i++){
+                pushSeg(string(1, input[i]));
+                if(limit >= 0 && (int64_t)result.size() >= limit) break;
+            }
+            return new Array(this, result);
+        }
+        // 字符串分隔符
+        if(pat->type == Value::Str){
+            string needle = static_cast<String*>(pat)->value;
+            size_t pos = 0;
+            while(pos <= input.size()){
+                if(limit >= 0 && (int64_t)result.size() >= limit) break;
+                auto f = input.find(needle, pos);
+                if(f == string::npos){
+                    pushSeg(input.substr(pos));
+                    break;
+                }
+                pushSeg(input.substr(pos, f - pos));
+                pos = f + needle.size();
+            }
+            return new Array(this, result);
+        }
+        // regex 分隔符
+        auto cr = asRegex(pat);
+        if(!cr) throw new JuaTypeError("String.split(): separator must be string or regex");
+        size_t segStart = 0; // 下一段的起点；空匹配只推进搜索位置，不跳过字节
+        size_t pos = 0;
+        while(pos <= input.size()){
+            if(limit >= 0 && (int64_t)result.size() >= limit) break;
+            std::smatch m;
+            // 从 pos 开始找下一个匹配
+            if(!doMatch(cr, input, (int64_t)pos, false, m)){
+                break;
+            }
+            size_t matchStart = (size_t)(m[0].first - input.begin());
+            size_t matchEnd = (size_t)(m[0].second - input.begin());
+            pushSeg(input.substr(segStart, matchStart - segStart));
+            // 捕获组并入结果
+            for(size_t i = 1; i < m.size(); i++){
+                if(limit >= 0 && (int64_t)result.size() >= limit) break;
+                if(m[i].matched) result.push_back(new String(this, m[i].str()));
+                else result.push_back(Null::getInst());
+            }
+            segStart = matchEnd;
+            pos = (matchEnd == matchStart) ? matchEnd + 1 : matchEnd;
+        }
+        if(limit < 0 || (int64_t)result.size() < limit)
+            pushSeg(input.substr(segStart));
+        return new Array(this, result);
     }));
     proto->setProp("slice", makeFunc([](jualist& args){
         if(!args.size())throw new JuaError("String.slice() requires at least 1 argument");

@@ -5,6 +5,7 @@
 #include <deque>
 #include <vector>
 #include <unordered_map>
+#include <regex>
 #include <cstdint>
 #include <cstddef>
 #include <cmath>
@@ -51,7 +52,8 @@ struct Value{
         // 2: Array
         // 3: Buffer
         // 4: Coroutine
-        // 5-15: 未使用
+        // 5: Regex
+        // 6-15: 未使用
         return false;
     }
     //把本值持有的所有强引用交给 GC。只在标记阶段调用。
@@ -267,6 +269,19 @@ struct Coroutine: Object{ //抽象类
     std::string toString(){
         return "<coroutine>";
     }
+};
+struct Regex: Object{
+    static const int type_id = 5;
+    //编译产物是内部属性（Jua 不可见），不进 dict。
+    std::regex re;
+    std::vector<std::string> groupNames; //索引 1..n 对应捕获组，空串表示匿名
+    Regex(VM* vm_); //定义在 m-regex.cpp：构造时需要完整的 VM 才能取 RegexProto
+    bool isType(int type_id) override {
+        return type_id == Regex::type_id;
+    }
+    std::string toString(){ return "<regex>"; }
+    //type() 只报告规范列出的六种类型；regex 实例是对象
+    std::string getTypeName(){ return "object"; }
 };
 
 struct JuaIterator{

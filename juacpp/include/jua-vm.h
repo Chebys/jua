@@ -2,6 +2,7 @@
 #include "unordered_set"
 #include <vector>
 #include <algorithm>
+#include <regex>
 #include "jua-value.h"
 namespace Jua {
 
@@ -26,6 +27,8 @@ namespace Jua {
     Object* TryResProto = nullptr;
     Object* DateProto = nullptr;
     Object* PairsProto = nullptr; //Object.pairs 返回的迭代器共用的原型
+    Object* RegexProto = nullptr; //regex 实例的原型（makeRegex 内设置）
+    Object* MatchAllIterProto = nullptr; //String.matchAll 返回的迭代器共用的原型
 
     NativeFunction* obj_new = nullptr;
     NativeFunction* obj_hasOwn = nullptr;
@@ -90,6 +93,10 @@ namespace Jua {
     Object* makeMath();
     Object* makeJSON();
     Object* makeDate();
+    Object* makeRegex();
+    // 构造一个 regex 实例（供 String.match 等隐式构造使用）。
+    // 模式或标志非法时抛 JuaError(Kind::Syntax)。
+    Regex* buildRegexInstance(const std::string& pattern, const std::string& flags);
 
     private:
     size_t idcounter = 0;
@@ -117,5 +124,18 @@ struct ScopeGuard{
     ~ScopeGuard(){ vm->scopeStack.pop_back(); }
     ScopeGuard(const ScopeGuard&) = delete;
     ScopeGuard& operator=(const ScopeGuard&) = delete;};
+
+// ---- regex 内部辅助函数（m-regex.cpp 定义，供 vm.cpp 的 String 方法使用） ----
+// 把 Value* 转为 Regex*；非 regex 实例返回 nullptr。
+Regex* asRegex(Value* self);
+// 执行一次匹配。sticky(y) 锚定在 pos。失败返回 false。
+bool doMatch(Regex* rx, const std::string& input, int64_t pos,
+             bool sticky, std::smatch& m_out);
+// 把 smatch 构造为 Jua 返回数组，附带 index/input/groups。
+Array* buildMatchResult(VM* vm, const std::smatch& m, const std::string& input,
+                        Regex* rx);
+// 替换占位符：$$/$&/$1-$9/$<name>/$`/$'
+std::string applyReplacement(const std::string& tpl, const std::smatch& m,
+                             const std::string& input, Regex* rx);
 
 }

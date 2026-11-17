@@ -68,6 +68,7 @@ size_t VM::collect(){
     root(ErrorProto, "ErrorProto");
     root(TryResProto, "TryResProto");
     root(PairsProto, "PairsProto");
+    root(MatchAllIterProto, "MatchAllIterProto");
     root(obj_new, "obj_new");
     root(obj_hasOwn, "obj_hasOwn");
     root(obj_next, "obj_next");

@@ -1,0 +1,184 @@
+// regex 模块：构造、exec、test、__match、String 方法、命名捕获、sticky
+let {eq, ok, throws} = require 'harness'
+let re = require 'regex'
+
+// ---- 构造与实例属性 ----
+let pat = re`\d+`
+eq(pat.source, `\d+`, 'source preserved')
+eq(pat.flags, '', 'no flags')
+eq(pat.lastIndex, 0, 'lastIndex starts at 0')
+
+let patg = re(`\d+`, 'g')
+eq(patg.flags, 'g', 'global flag')
+
+// 非法标志
+throws(fun(){ re('x', 'z') }, 'invalid flag throws')
+// 非法模式
+throws(fun(){ re('(') }, 'invalid pattern throws')
+
+let s = 'abc 12 def 345 ghi'
+
+// ---- exec 迭代（g 推进 lastIndex）----
+let m = patg:exec(s)
+eq(m[0], '12', 'first match')
+eq(m.index, 4, 'first match index')
+eq(m.input, s, 'input attached')
+eq(patg.lastIndex, 6, 'lastIndex advanced to match end')
+
+m = patg:exec(s)
+eq(m[0], '345', 'second match')
+eq(m.index, 11, 'second match index')
+
+m = patg:exec(s)
+eq(m, null, 'no third match returns null')
+eq(patg.lastIndex, 0, 'lastIndex reset on failure')
+
+// 无 g：始终从 0 开始，不改 lastIndex
+let plain = re`\d+`
+m = plain:exec(s)
+eq(m[0], '12', 'non-global matches from start')
+eq(plain.lastIndex, 0, 'non-global does not advance lastIndex')
+
+// ---- test（g 下推进 lastIndex）----
+patg.lastIndex = 0
+ok(patg:test(s), 'test true (1st)')
+ok(patg:test(s), 'test true (2nd)')
+ok(!patg:test(s), 'test false (3rd)')
+eq(patg.lastIndex, 0, 'test resets lastIndex on miss')
+
+// ---- String.match：g 下返回子串数组，无 g 返回单结果 ----
+patg.lastIndex = 0
+eq(s:match(patg):join(','), '12,345', 'match with g returns all matches')
+
+eq('abc 12 def':match(re`\d+`)[0], '12', 'match without g returns result array')
+eq('abc':match(re`\d+`), null, 'match returns null on no match')
+
+// 字符串 pattern 隐式构造
+eq('abc123':match(`\d+`)[0], '123', 'match accepts string pattern')
+
+// ---- search ----
+eq('abc123':search(re`\d+`), 3, 'search returns match index')
+eq('abc':search(re`\d+`), -1, 'search returns -1 on no match')
+// search 不修改 lastIndex
+let sr = re(`\d+`, 'g')
+sr.lastIndex = 99
+let searched = 'abc123':search(sr)
+eq(searched, 3, 'search still finds from the start')
+eq(sr.lastIndex, 99, 'search does not modify lastIndex')
+
+// ---- replace ----
+eq('a1b2c3':replace(re(`\d`, 'g'), 'X'), 'aXbXcX', 'replace g replaces all')
+eq('a1b2c3':replace(re`\d`, 'X'), 'aXb2c3', 'replace without g replaces first')
+eq('a1b2':replace(re`(\d)`, '[$1]'), 'a[1]b2', 'replace captures by $N (no g, first only)')
+eq('a1b2':replace(re(`(\d)`, 'g'), '[$1]'), 'a[1]b[2]', 'replace g with captures')
+eq('a1b2':replace(re`(\d)`, fun(mch, g1){ return '[' + g1 + ']' }), 'a[1]b2', 'replace function callback (no g)')
+
+// 字符串 pattern：只替换第一个
+eq('a1b2c1':replace('1', 'X'), 'aXb2c1', 'replace with string pattern replaces first only')
+
+// 占位符：$&、$`、$'
+eq('abc':replace(re`b`, '[$&]'), 'a[b]c', '$& is whole match')
+eq('abc':replace(re`b`, '[$`]'), 'a[a]c', '$` is before match')
+eq('abc':replace(re`b`, "[\$']"), 'a[c]c', "\$' is after match")
+eq('a$b':replace(re`b`, '$$'), 'a$$', '$$ inserts a literal $ (a$ + $)')
+
+// ---- replaceAll ----
+eq('a1b2c1':replaceAll('1', 'X'), 'aXb2cX', 'replaceAll with string replaces all')
+eq('a1b2c3':replaceAll(re(`\d`, 'g'), 'X'), 'aXbXcX', 'replaceAll with regex g')
+throws(fun(){ 'a1':replaceAll(re`\d`, 'X') }, 'replaceAll requires g on regex')
+
+// ---- split ----
+eq('a1b2c3':split(re`\d`):join(','), 'a,b,c,', 'split by regex')
+eq('a1b2c3':split('1'):join(','), 'a,b2c3', 'split by string')
+eq('a1b2c3':split(re`\d`, 2):join(','), 'a,b', 'split with limit')
+eq('abc':split(''):join(','), 'a,b,c', 'split by empty string splits per byte')
+// 捕获组并入结果
+eq('a1b2':split(re`(\d)`):join(','), 'a,1,b,2,', 'split captures included')
+// 空匹配只切分，不吞字节
+eq('ab':split(re`x*`):join('|'), '|a|b|', 'empty matches do not drop bytes')
+
+// 字符串模式也支持占位符（没有捕获组）
+eq('a1b2':replace('1', '<$&>'), 'a<1>b2', 'string pattern supports $&')
+eq('a1b1':replaceAll('1', '<$&>'), 'a<1>b<1>', 'replaceAll string pattern supports $&')
+
+// type 只报告规范列出的六种；regex 实例是对象
+eq(type(re`a`), 'object', 'regex instances are objects')
+
+// ---- 解构 exec 结果 ----
+// 注意：re`…`:exec(…) 会把 :exec 解析到字符串上，取结果要先加括号
+let [whole, digits] = (re`(\d+)`):exec('x42y')
+eq(whole, '42', 'destructure whole match')
+eq(digits, '42', 'destructure capture group')
+
+// ---- 命名捕获 ----
+let d = (re`(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})`):exec('2026-11-13')
+eq(d.groups.year, '2026', 'named group year')
+eq(d.groups.month, '11', 'named group month')
+eq(d.groups.day, '13', 'named group day')
+let {year, day} = d.groups
+eq(year, '2026', 'destructure named group')
+eq(day, '13', 'destructure named group 2')
+
+// $<name> 替换引用
+eq('2026-11-13':replace(re`(?<year>\d{4})-(?<month>\d{2})`, '$<year>/$<month>'), '2026/11-13', '$<name> in replacement (no g, first match)')
+
+// 无命名捕获时 groups 为 null
+let plainM = (re`(\d+)`):exec('abc42')
+eq(plainM.groups, null, 'groups is null without named captures')
+
+// ---- matchAll 迭代器 ----
+let allMatches = []
+for(m in 'a1b2c3':matchAll(re(`\w(\d)`, 'g'))){
+    allMatches:push(m[0] + '/' + m[1])
+}
+eq(allMatches:join(' '), 'a1/1 b2/2 c3/3', 'matchAll iterates all matches')
+
+// matchAll 字符串 pattern 自动加 g
+let am2 = []
+for(m in 'a1b2':matchAll(`\d`)){
+    am2:push(m[0])
+}
+eq(am2:join(''), '12', 'matchAll string pattern gets g')
+
+// matchAll 要求 g 标志
+throws(fun(){ 'a1':matchAll(re`\d`) }, 'matchAll requires g')
+
+// ---- sticky 标志 ----
+let sticky = re(`\d+`, 'y')
+sticky.lastIndex = 3
+eq(sticky:exec('abc12def')[0], '12', 'sticky matches at lastIndex')
+sticky.lastIndex = 2
+eq(sticky:exec('abc12def'), null, 'sticky fails when not anchored at match')
+eq(sticky.lastIndex, 0, 'sticky resets lastIndex on failure')
+
+// ---- i 标志 ----
+eq('ABC':match(re(`abc`, 'i'))[0], 'ABC', 'i flag case-insensitive')
+
+// ---- m 标志：^ 和 $ 匹配每行 ----
+eq('a\nb':match(re(`^b$`, 'm'))[0], 'b', 'm flag matches line anchors')
+
+// ---- s 标志：. 匹配换行 ----
+eq('a\nb':match(re(`a.b`, 's'))[0], 'a\nb', 's flag dot matches newline')
+// 无 s 时 . 不匹配换行
+eq('a\nb':match(re`a.b`), null, 'dot does not match newline without s')
+
+// ---- 空匹配 ----
+let emptyG = re(`x*`, 'g')
+let empties = 'abc':match(emptyG)
+// x* 在每个位置空匹配；最后一个在 c 之后
+ok(empties:len() > 0, 'global empty matches collected')
+for(e in empties){
+    eq(e, '', 'empty match is empty string')
+}
+
+// ---- lastIndex 回绕（exec 失败后重置）----
+let rg = re(`\d`, 'g')
+rg.lastIndex = 100  // 超出范围
+throws(fun(){ rg:exec('abc') }, 'exec with lastIndex out of range throws')
+
+// ---- 字节语义：UTF-8 多字节字符的 . 只匹配单字节 ----
+// '中' 的 UTF-8 编码是 3 字节 0xE4 0xB8 0xAD
+let cn = '中'
+eq(cn:len(), 3, 'UTF-8 char is 3 bytes')
+// \w 不匹配非 ASCII
+eq('中':match(re`\w+`), null, 'w does not match non-ASCII')

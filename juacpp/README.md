@@ -60,9 +60,9 @@ jua.exe
 
 ## require 与内置模块
 
-* 内置模块：`math`、`json`、`date`。
+* 内置模块：`math`、`json`、`date`、`regex`。
 * 其余模块在当前工作目录下查找 `<模块名>.jua`；找不到时报「未找到模块：<名>」。
-* 尚未实现：`regex`，以及非标准模块 `fs`、`unicode`、`http`、`base64`、`cli`。
+* 尚未实现的非标准模块：`fs`、`unicode`、`http`、`base64`、`cli`。
 
 ## 错误
 

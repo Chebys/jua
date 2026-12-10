@@ -29,6 +29,7 @@ namespace Jua {
     Object* PairsProto = nullptr; //Object.pairs 返回的迭代器共用的原型
     Object* RegexProto = nullptr; //regex 实例的原型（makeRegex 内设置）
     Object* MatchAllIterProto = nullptr; //String.matchAll 返回的迭代器共用的原型
+    Object* ArrayEntriesProto = nullptr; //Array.entries 返回的迭代器共用的原型
 
     NativeFunction* obj_new = nullptr;
     NativeFunction* obj_hasOwn = nullptr;

@@ -80,3 +80,42 @@ throws(fun(){ useNS(1, ns) }, 'useNS requires an object scope')
 // 推荐用法：local:useNS 'module'，相当于 import * from 'module'
 local:useNS 'json'
 eq(encode({a = 1}), '{"a":1}', 'local:useNS imports into the current scope')
+
+// ---- Number.parse ----
+eq(Number.parse('42'), 42, 'parse integer')
+eq(Number.parse('-3.5e2'), -350, 'parse signed fraction with exponent')
+eq(Number.parse('+7'), 7, 'parse leading plus')
+eq(Number.parse('.5'), null, 'parse rejects a missing integer part')
+eq(Number.parse('1.'), null, 'parse rejects a missing fraction')
+eq(Number.parse('0x10'), null, 'parse rejects hex')
+eq(Number.parse(' 1'), null, 'parse rejects whitespace')
+eq(Number.parse('abc'), null, 'parse rejects non-numeric text')
+
+// ---- String.escape / unescape ----
+let special = 'a' + String.fromByte(0, 9, 92, 39, 34, 127) + 'b'
+let escaped = String.escape(special)
+eq(String.unescape(escaped), special, 'escape and unescape round trip')
+eq(String.escape('abc'), 'abc', 'printable bytes pass through')
+ok(escaped:hasItem('\\x00'), 'NUL is escaped as \\x00')
+throws(fun(){ String.unescape('a\\q') }, 'unescape rejects an invalid sequence')
+
+// ---- Array.getItem / setItem / resize / entries ----
+let arr = [10, 20, 30]
+eq(Array.getItem(arr, -1), 30, 'getItem with a negative index')
+Array.setItem(arr, -1, 99)
+eq(arr[2], 99, 'setItem with a negative index')
+arr:resize(5)
+eq(arr:len(), 5, 'resize grows')
+eq(arr[4], null, 'new slots are null')
+arr:resize(2)
+eq(arr:len(), 2, 'resize shrinks')
+let entryPairs = []
+for([idx, val] in arr:entries()) entryPairs:push(String(idx) + ':' + String(val))
+eq(entryPairs:join(','), '0:10,1:20', 'entries yields index-value pairs')
+
+// ---- Buffer.len / clear ----
+let buf = Buffer(3)
+buf:write('abc')
+eq(buf:len(), 3, 'buffer len')
+buf:clear()
+eq(buf:read(0, 3), String.fromByte(0, 0, 0), 'buffer clear zeroes the bytes')

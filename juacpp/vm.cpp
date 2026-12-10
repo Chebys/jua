@@ -281,6 +281,36 @@ Object* VM::makeRangeProto(){
     }));
     return proto;
 }
+// 按数字字面量的形状解析：可选符号、整数部分、小数部分、指数部分。
+// 不接受前导/尾随空白、下划线、进制前缀，也不接受 .5 与 1. 这两种缺一边的写法。
+static bool parseNumberLiteral(const string& s, double& out){
+    size_t i = 0, n = s.size();
+    if(i < n && (s[i] == '+' || s[i] == '-')) i++;
+    size_t intDigits = 0;
+    while(i < n && std::isdigit((unsigned char)s[i])){ i++; intDigits++; }
+    if(!intDigits) return false;
+    if(i < n && s[i] == '.'){
+        i++;
+        size_t fracDigits = 0;
+        while(i < n && std::isdigit((unsigned char)s[i])){ i++; fracDigits++; }
+        if(!fracDigits) return false;
+    }
+    if(i < n && (s[i] == 'e' || s[i] == 'E')){
+        i++;
+        if(i < n && (s[i] == '+' || s[i] == '-')) i++;
+        size_t expDigits = 0;
+        while(i < n && std::isdigit((unsigned char)s[i])){ i++; expDigits++; }
+        if(!expDigits) return false;
+    }
+    if(i != n) return false;
+    try {
+        out = std::stod(s);
+    } catch(...){
+        return false;
+    }
+    return true;
+}
+
 Object* VM::makeNumberProto(){
     auto proto = buildClass([this](jualist& args){
         double value = 0.0;
@@ -340,6 +370,13 @@ Object* VM::makeNumberProto(){
     proto->setProp("decodeFloat32", makeDecodeFunc(decode<float>));
     proto->setProp("encodeFloat64", makeEncodeFunc(encode<double>));
     proto->setProp("decodeFloat64", makeDecodeFunc(decode<double>));
+    proto->setProp("parse", makeFunc([this](jualist& args) -> Value* {
+        if(args.size() < 1) throw new JuaTypeError("Number.parse() requires 1 argument");
+        double value = 0;
+        if(!parseNumberLiteral(args[0]->toString(), value))
+            return Null::getInst();
+        return new Number(this, value);
+    }));
     return proto;
 }
 // 字符串模式的替换占位符：$$ $& $` $'。
@@ -419,6 +456,48 @@ Object* VM::makeStringProto(){
         //每字节后都追加了空格，去掉末尾那个；空串没有可去的
         if(!hexStr.empty())hexStr.pop_back();
         return new String(self->vm, hexStr);
+    }));
+    proto->setProp("escape", makeFunc([](jualist& args){
+        if(args.size() < 1)throw new JuaError("String.escape() requires 1 argument");
+        static const char hexDigits[] = "0123456789abcdef";
+        string str = args[0]->toString();
+        string out;
+        out.reserve(str.size());
+        for(unsigned char c: str){
+            //反斜杠、两种引号、不可打印 ASCII 一律写成 \xXX
+            if(c == '\\' || c == '\'' || c == '"' || c < 0x20 || c == 0x7f){
+                out += "\\x";
+                out.push_back(hexDigits[c >> 4]);
+                out.push_back(hexDigits[c & 0x0F]);
+            }else{
+                out.push_back((char)c);
+            }
+        }
+        return new String(args[0]->vm, out);
+    }));
+    proto->setProp("unescape", makeFunc([](jualist& args){
+        if(args.size() < 1)throw new JuaError("String.unescape() requires 1 argument");
+        string str = args[0]->toString();
+        string out;
+        out.reserve(str.size());
+        auto hexVal = [](char c) -> int {
+            if(c >= '0' && c <= '9')return c - '0';
+            if(c >= 'a' && c <= 'f')return c - 'a' + 10;
+            if(c >= 'A' && c <= 'F')return c - 'A' + 10;
+            return -1;
+        };
+        for(size_t i = 0; i < str.size(); i++){
+            if(str[i] != '\\'){ out.push_back(str[i]); continue; }
+            //只认 \xXX；其它形式的转义序列在这里是非法的
+            if(i + 3 >= str.size() || str[i+1] != 'x')
+                throw new JuaError("String.unescape(): invalid escape sequence");
+            int hi = hexVal(str[i+2]), lo = hexVal(str[i+3]);
+            if(hi < 0 || lo < 0)
+                throw new JuaError("String.unescape(): invalid escape sequence");
+            out.push_back((char)((hi << 4) | lo));
+            i += 3;
+        }
+        return new String(args[0]->vm, out);
     }));
     proto->setProp("lower", makeFunc([](jualist& args){        if(!args.size())throw new JuaError("String.lower() requires at least 1 argument");
         auto self = args[0];
@@ -1109,6 +1188,66 @@ Object* VM::makeArrayProto(){
         }
         return Null::getInst();
     }));
+    proto->setProp("entries", makeFunc([this](jualist& args){
+        if(args.size() < 1) throw new JuaTypeError("Array.entries() requires 1 argument");
+        auto self = args[0];
+        if(!self->isType(Array::type_id))
+            throw new JuaTypeError("Array.entries() called on a non-array object");
+        auto iter = new Object(this, ArrayEntriesProto);
+        iter->setProp("_arr", self);
+        return iter;
+    }));
+    proto->setProp("getItem", makeFunc([](jualist& args){
+        if(args.size() < 2) throw new JuaTypeError("Array.getItem() requires 2 arguments");
+        auto self = args[0];
+        if(!self->isType(Array::type_id))
+            throw new JuaTypeError("Array.getItem() called on a non-array object");
+        return static_cast<Array*>(self)->getItem(args[1]);
+    }));
+    proto->setProp("resize", makeFunc([](jualist& args){
+        if(args.size() < 2) throw new JuaTypeError("Array.resize() requires 2 arguments");
+        auto self = args[0];
+        if(!self->isType(Array::type_id))
+            throw new JuaTypeError("Array.resize() called on a non-array object");
+        int64_t len = args[1]->toInt();
+        if(len < 0) throw new JuaRangeError("Array.resize(): length must not be negative");
+        static_cast<Array*>(self)->items.resize((size_t)len, Null::getInst());
+        return Null::getInst();
+    }));
+    proto->setProp("setItem", makeFunc([](jualist& args){
+        if(args.size() < 3) throw new JuaTypeError("Array.setItem() requires 3 arguments");
+        auto self = args[0];
+        if(!self->isType(Array::type_id))
+            throw new JuaTypeError("Array.setItem() called on a non-array object");
+        static_cast<Array*>(self)->setItem(args[1], args[2]);
+        return Null::getInst();
+    }));
+    // entries 的迭代器原型：所有迭代器共用，next 只依赖实例上的 _arr。
+    // 键就是下标，因此 next 只要拿到上一次的键就能继续。
+    ArrayEntriesProto = new Object(this);
+    ArrayEntriesProto->setProp("next", makeFunc([this](jualist& args) -> Value* {
+        if(args.size() < 1) throw new JuaTypeError("Array.entries() iterator.next() requires self");
+        auto iter = args[0];
+        if(iter->type != Value::Obj) throw new JuaTypeError("Array.entries() iterator is invalid");
+        auto arrVal = static_cast<Object*>(iter)->getOwn("_arr");
+        if(!arrVal || !arrVal->isType(Array::type_id))
+            throw new JuaError("Array.entries() iterator is invalid");
+        auto arr = static_cast<Array*>(arrVal);
+        int64_t i = 0;
+        auto key = args.size() > 1 ? args[1] : nullptr;
+        if(key && key->type == Value::Num)
+            i = (int64_t)static_cast<Number*>(key)->value + 1;
+        auto res = new Object(this);
+        if(i < 0 || (size_t)i >= arr->items.size()){
+            res->setProp("done", Boolean::getInst(true));
+            return res;
+        }
+        auto idx = new Number(this, (double)i);
+        res->setProp("done", Boolean::getInst(false));
+        res->setProp("key", idx);
+        res->setProp("value", new Array(this, {idx, arr->items[(size_t)i]}));
+        return res;
+    }));
     return proto;
 }
 Object* VM::makeBufferProto(){
@@ -1139,6 +1278,23 @@ Object* VM::makeBufferProto(){
         auto buf = static_cast<Buffer*>(self);
         buf->write(data, pos);
         return Null::getInst();
+    }));
+    proto->setProp("clear", makeFunc([](jualist& args){
+        if(args.size() < 1) throw new JuaTypeError("Buffer.clear() requires 1 argument");
+        auto self = args[0];
+        if(!self->isType(Buffer::type_id))
+            throw new JuaTypeError("Buffer.clear() called on a non-buffer object");
+        auto buf = static_cast<Buffer*>(self);
+        std::fill(buf->bytes, buf->bytes + buf->length, (uint8_t)0);
+        return Null::getInst();
+    }));
+    proto->setProp("len", makeFunc([](jualist& args){
+        if(args.size() < 1) throw new JuaTypeError("Buffer.len() requires 1 argument");
+        auto self = args[0];
+        if(!self->isType(Buffer::type_id))
+            throw new JuaTypeError("Buffer.len() called on a non-buffer object");
+        auto buf = static_cast<Buffer*>(self);
+        return new Number(self->vm, (double)buf->length);
     }));
     return proto;
 }

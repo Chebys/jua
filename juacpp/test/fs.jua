@@ -106,6 +106,22 @@ payload:write('hi')
 fs.write(base + '/buf.bin', payload)
 eq(fs.read(base + '/buf.bin'), 'hi', 'write accepts a Buffer')
 
+// ---- 读为 Buffer ----
+fs.write(base + '/raw.bin', String.fromByte(0, 1, 2, 255))
+let raw = fs.readBuffer(base + '/raw.bin')
+eq(raw is Buffer, true, 'readBuffer returns a Buffer')
+eq(raw:len(), 4, 'buffer length')
+eq(raw[3], 255, 'buffer keeps all 8-bit values')
+
+let rb = fs.open(base + '/raw.bin', 'r')
+let chunk = rb:readBuffer(2)
+eq(chunk is Buffer, true, 'File.readBuffer returns a Buffer')
+eq(chunk:len(), 2, 'chunk length')
+eq(chunk[1], 1, 'chunk content')
+eq(rb:readBuffer():len(), 2, 'readBuffer to the end')
+rb:close()
+throws(fun(){ fs.readBuffer(base + '/nope') }, 'readBuffer on a missing file throws')
+
 // ---- 清理 ----
 fs.remove(base, true)
 eq(fs.exists(base), false, 'cleanup removes the temp tree')

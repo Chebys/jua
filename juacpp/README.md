@@ -74,6 +74,7 @@ jua.exe
 | 函数 | 说明 |
 |---|---|
 | `fs.read(path)` | 读整个文件，返回字节串 |
+| `fs.readBuffer(path)` | 读整个文件，返回 `Buffer` |
 | `fs.write(path, data)` | 覆盖写入，返回 null |
 | `fs.append(path, data)` | 追加，返回 null |
 | `fs.exists(path)` | 布尔 |
@@ -93,6 +94,7 @@ jua.exe
 |---|---|
 | `path` / `mode` / `closed` | 打开时的路径、模式与关闭状态 |
 | `read(n?)` | 读至多 n 字节；省略 n 读到末尾，EOF 返回空串 |
+| `readBuffer(n?)` | 同上，但返回 `Buffer` |
 | `write(data)` | 写入并返回字节数 |
 | `seek(offset, whence='set')` | whence 取 `set`/`cur`/`end`，返回新位置 |
 | `tell()` / `size()` | 当前位置 / 文件字节数 |

@@ -4,6 +4,7 @@
 #include <fstream>
 #include <chrono>
 #include <sstream>
+#include <cstring>
 
 using namespace Jua;
 using std::string;
@@ -79,6 +80,13 @@ std::fstream* streamOf(File* f, const char* what){
     return static_cast<std::fstream*>(f->stream);
 }
 
+// 把字节复制进新的 Buffer
+Buffer* bufferOf(VM* vm, const string& s){
+    auto buf = new Buffer(vm, s.size());
+    if(!s.empty()) std::memcpy(buf->bytes, s.data(), s.size());
+    return buf;
+}
+
 } // namespace
 
 namespace Jua {
@@ -133,23 +141,33 @@ Object* VM::makeFS(){
     auto fileCls = buildClass(open);
     FileProto = fileCls;
 
-    fileCls->setProp("read", makeFunc([this](jualist& args) -> Value* {
-        auto f = asFile(args[0]);
-        if(!f) throw new JuaTypeError("File.read(): self is not a file");
+    // File.read 与 File.readBuffer 共用：返回读到的字节
+    auto readBytes = [](File* f, const jualist& args, size_t idx) -> string {
         auto s = streamOf(f, "read");
         if(!canRead(f->mode))
             throw new JuaError("fs: read " + f->path + ": file is not open for reading");
-        if(args.size() > 1){
-            int64_t n = args[1]->toInt();
+        if(args.size() > idx){
+            int64_t n = args[idx]->toInt();
             if(n < 0) throw new JuaRangeError("File.read(): length must not be negative");
             string buf((size_t)n, '\0');
             s->read(buf.data(), (std::streamsize)n);
             buf.resize((size_t)s->gcount());
-            return new String(this, buf);
+            return buf;
         }
         std::ostringstream ss;
         ss << s->rdbuf();
-        return new String(this, ss.str());
+        return ss.str();
+    };
+
+    fileCls->setProp("read", makeFunc([this, readBytes](jualist& args) -> Value* {
+        auto f = asFile(args[0]);
+        if(!f) throw new JuaTypeError("File.read(): self is not a file");
+        return new String(this, readBytes(f, args, 1));
+    }));
+    fileCls->setProp("readBuffer", makeFunc([this, readBytes](jualist& args) -> Value* {
+        auto f = asFile(args[0]);
+        if(!f) throw new JuaTypeError("File.readBuffer(): self is not a file");
+        return bufferOf(this, readBytes(f, args, 1));
     }));
     fileCls->setProp("write", makeFunc([this](jualist& args) -> Value* {
         auto f = asFile(args[0]);
@@ -229,6 +247,14 @@ Object* VM::makeFS(){
         std::ostringstream ss;
         ss << in.rdbuf();
         return new String(this, ss.str());
+    }));
+    fsmod->setProp("readBuffer", makeFunc([this](jualist& args) -> Value* {
+        string path = argStr(args, 0, "fs.readBuffer()");
+        std::ifstream in(toPath(path), std::ios::binary);
+        if(!in.is_open()) throw new JuaError("fs: read " + path + ": cannot open");
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        return bufferOf(this, ss.str());
     }));
     fsmod->setProp("write", makeFunc([this](jualist& args) -> Value* {
         string path = argStr(args, 0, "fs.write()");

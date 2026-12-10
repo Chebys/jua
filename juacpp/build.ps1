@@ -2,7 +2,12 @@
 # Produces ../build/jua.exe - a single host:
 #   jua <module>   run one module (exit code 0/1/2)
 #   jua            REPL
+# Usage:
+#   pwsh ./build.ps1            development build: -g, debugger-friendly, ~16 MB
+#   pwsh ./build.ps1 -Release   release build: -O2 -s, stripped, ~0.8 MB
 # NOTE: keep this file ASCII-only; Windows PowerShell 5.1 reads BOM-less files as ANSI.
+param([switch]$Release)
+
 $ErrorActionPreference = 'Stop'
 
 $sources = @(
@@ -12,13 +17,16 @@ $sources = @(
 $target = '../build/jua.exe'
 
 New-Item -ItemType Directory -Force -Path '../build' | Out-Null
-# g++ 把警告写在 stderr 上；PowerShell 会把它变成错误记录，
-# 在 $ErrorActionPreference='Stop' 下会直接终止脚本。这里临时放宽，只看退出码。
-# -Wall -Wextra 常开：默认警告级别下漏掉过未初始化指针（见 改进清单 附C #16）。
+# g++ writes warnings to stderr; PowerShell turns them into error records and
+# $ErrorActionPreference='Stop' would abort the script. Relax it, keep the exit code.
+# -Wall -Wextra stay on: the default warning level once hid an uninitialized pointer.
+$flags = @('-std=c++20', '-Wall', '-Wextra', '-I./include')
+# Debug info is the bulk of the artifact: -g keeps ~11 MB of DWARF on top of ~1.3 MB of code.
+if ($Release) { $flags += @('-O2', '-s') } else { $flags += @('-g') }
 $old = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
-& g++ -std=c++20 -g -Wall -Wextra -I./include @sources -o $target
+& g++ @flags @sources -o $target
 $code = $LASTEXITCODE
 $ErrorActionPreference = $old
 if ($code -ne 0) { throw 'build failed' }
-"built $target"
+if ($Release) { "built $target (release)" } else { "built $target (debug)" }

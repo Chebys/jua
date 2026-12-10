@@ -845,7 +845,8 @@ Expr* parseBinExpr(TokensReader& reader, Expr* start){
     return exprstack[0];
 }
 std::pair<Expr*, Expr*> parseProp(TokensReader& reader){
-    Expr *key, *val;
+    //每条路径要么同时赋值，要么抛出；初始化只为消掉 -O2 下的 -Wmaybe-uninitialized
+    Expr *key = nullptr, *val = nullptr;
 	auto start = reader.read();
 	if(start->type==Token::WORD){
 		key = new LiteralStr(start->str);

@@ -33,7 +33,8 @@ Jua 的官方实现是 [juacpp](juacpp)，目前可构建、可运行，但语�
 
 ```powershell
 cd juacpp
-pwsh ./build.ps1          # -> ../build/jua.exe，只有一个宿主
+pwsh ./build.ps1          # -> ../build/jua.exe，只有一个宿主；-g 便于调试，约 16 MB
+pwsh ./build.ps1 -Release # 发布版：-O2 -s，约 0.8 MB
 pwsh ./run-tests.ps1      # 跑全部工程测试，打印 PASS/FAIL 汇总
 pwsh ./run-repl-tests.ps1 # 跑 REPL 的冒烟测试（runner 只跑模块，覆盖不到 REPL）
 ```

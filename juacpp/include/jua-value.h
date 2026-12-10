@@ -285,6 +285,21 @@ struct Regex: Object{
     std::string getTypeName(){ return "object"; }
 };
 
+struct File: Object{
+    static const int type_id = 6;
+    void* stream = nullptr; //std::fstream*，类型定义在 m-fs.cpp
+    std::string path;
+    std::string mode;
+    bool closed = false;
+    File(VM* vm_); //定义在 m-fs.cpp
+    ~File();       //关闭仍打开的文件
+    bool isType(int type_id) override {
+        return type_id == File::type_id;
+    }
+    std::string toString(){ return closed ? "<file closed>" : "<file " + path + ">"; }
+    std::string getTypeName(){ return "object"; }
+};
+
 struct JuaIterator{
     virtual ~JuaIterator() = default;
     virtual Value* next() = 0; //迭代完成时返回 nullptr

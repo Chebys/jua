@@ -61,8 +61,48 @@ jua.exe
 ## require 与内置模块
 
 * 内置模块：`math`、`json`、`date`、`regex`。
+* 非标准模块：`fs`（见下节）。
 * 其余模块在当前工作目录下查找 `<模块名>.jua`；找不到时报「未找到模块：<名>」。
-* 尚未实现的非标准模块：`fs`、`unicode`、`http`、`base64`、`cli`。
+* 尚未实现的非标准模块：`unicode`、`http`、`base64`、`cli`。
+
+## fs（非标准模块）
+
+文件系统访问。只有同步接口，一律按字节串处理；路径按 UTF-8 解释，相对路径以当前工作目录为基准。
+
+### 整文件
+
+| 函数 | 说明 |
+|---|---|
+| `fs.read(path)` | 读整个文件，返回字节串 |
+| `fs.write(path, data)` | 覆盖写入，返回 null |
+| `fs.append(path, data)` | 追加，返回 null |
+| `fs.exists(path)` | 布尔 |
+| `fs.stat(path)` | `{type, size, mtime}` 或 null；type 为 `file`/`directory`/`other`，mtime 是毫秒 |
+| `fs.list(dir, withType=false)` | 目录项；`withType` 为真时每项是 `{name, type}` |
+| `fs.mkdir(path, recursive=false)` | 创建目录；默认只建一级、已存在报错 |
+| `fs.remove(path, recursive=false)` | 删除；默认只删文件或空目录 |
+| `fs.rename(from, to)` | 改名或移动 |
+
+`data` 可以是字符串或 `Buffer`。
+
+### 文件对象
+
+`fs.open(path, mode='r')` 返回 `fs.File` 实例（`fs.File(path, mode)` 等价）。模式：`r`、`w`、`a`、`r+`、`w+`、`a+`。
+
+| 成员 | 说明 |
+|---|---|
+| `path` / `mode` / `closed` | 打开时的路径、模式与关闭状态 |
+| `read(n?)` | 读至多 n 字节；省略 n 读到末尾，EOF 返回空串 |
+| `write(data)` | 写入并返回字节数 |
+| `seek(offset, whence='set')` | whence 取 `set`/`cur`/`end`，返回新位置 |
+| `tell()` / `size()` | 当前位置 / 文件字节数 |
+| `flush()` / `close()` | 刷新缓冲 / 关闭（可重复调用） |
+
+关闭后读、写、定位报错。忘记关闭时，对象被回收时由析构函数关闭。
+
+### 错误
+
+类型不符报 `TypeError`；打不开、权限不足、对已关闭文件操作等报 `Error`，消息形如 `fs: read a.txt: No such file or directory`。`exists` 与 `stat` 不因「不存在」抛错。
 
 ## 错误
 

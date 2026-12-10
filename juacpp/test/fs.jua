@@ -1,0 +1,111 @@
+// fs 模块：整文件读写、查询、目录操作、文件对象
+// 全部用例在一个临时目录里进行，结束时删掉。
+// 临时目录放在 build/ 下（构建产物已 gitignore），不往 test/ 写文件。
+let {eq, ok, throws} = require 'harness'
+let fs = require 'fs'
+
+let base = '../../build/_fs_test_tmp'
+if(fs.exists(base)) fs.remove(base, true)
+
+// ---- 目录 ----
+fs.mkdir(base)
+eq(fs.exists(base), true, 'mkdir creates the directory')
+eq(fs.stat(base).type, 'directory', 'stat on a directory')
+throws(fun(){ fs.mkdir(base) }, 'non-recursive mkdir rejects an existing dir')
+fs.mkdir(base + '/x/y', true)
+eq(fs.stat(base + '/x/y').type, 'directory', 'recursive mkdir creates parents')
+fs.mkdir(base + '/x/y', true) // 已存在，不报错
+
+// ---- 整文件读写 ----
+let p = base + '/a.txt'
+fs.write(p, 'hello')
+eq(fs.read(p), 'hello', 'write then read')
+fs.append(p, ' world')
+eq(fs.read(p), 'hello world', 'append')
+
+// ---- 查询 ----
+eq(fs.exists(p), true, 'exists on a file')
+eq(fs.exists(base + '/nope'), false, 'exists on a missing path')
+let st = fs.stat(p)
+eq(st.type, 'file', 'stat type')
+eq(st.size, 11, 'stat size')
+ok(st.mtime > 0, 'stat mtime is a positive number')
+eq(fs.stat(base + '/nope'), null, 'stat on a missing path is null')
+throws(fun(){ fs.read(base + '/nope') }, 'read on a missing file throws')
+
+// ---- 列表 ----
+fs.write(base + '/x/y/f.txt', 'x')
+eq(fs.list(base + '/x/y'):join(','), 'f.txt', 'list names')
+let detailed = fs.list(base + '/x/y', true)
+eq(detailed:len(), 1, 'list with type has one entry')
+eq(detailed[0].name, 'f.txt', 'list with type: name')
+eq(detailed[0].type, 'file', 'list with type: type')
+throws(fun(){ fs.list(p) }, 'list on a file throws')
+
+// ---- 改名与删除 ----
+fs.rename(p, base + '/b.txt')
+eq(fs.exists(p), false, 'rename moves the file away')
+eq(fs.read(base + '/b.txt'), 'hello world', 'rename keeps content')
+fs.remove(base + '/b.txt')
+eq(fs.exists(base + '/b.txt'), false, 'remove deletes a file')
+throws(fun(){ fs.remove(base + '/x') }, 'non-recursive remove refuses a non-empty dir')
+throws(fun(){ fs.remove(base + '/nope') }, 'remove on a missing path throws')
+
+// ---- 文件对象：读 ----
+let f = fs.open(base + '/x/y/f.txt', 'r')
+eq(f is fs.File, true, 'open returns a File instance')
+eq(f.path, base + '/x/y/f.txt', 'file path property')
+eq(f.mode, 'r', 'file mode property')
+eq(f.closed, false, 'open file is not closed')
+eq(f:read(1), 'x', 'read n bytes')
+eq(f:tell(), 1, 'tell after read')
+eq(f:seek(0), 0, 'seek to the beginning')
+eq(f:read(), 'x', 'read to the end')
+eq(f:read(), '', 'read at EOF returns an empty string')
+eq(f:seek(0, 'end'), 1, 'seek from the end')
+eq(f:size(), 1, 'file size')
+f:close()
+eq(f.closed, true, 'close sets the flag')
+f:close() // 重复关闭不报错
+throws(fun(){ f:read(1) }, 'read after close throws')
+
+// ---- 文件对象：写 ----
+let w = fs.open(base + '/c.bin', 'w')
+eq(w:write('abc'), 3, 'write returns the byte count')
+eq(w:write(Buffer(0)), 0, 'write accepts an empty buffer')
+w:close()
+eq(fs.read(base + '/c.bin'), 'abc', 'content written through the handle')
+
+let a = fs.open(base + '/c.bin', 'a')
+a:write('!')
+a:close()
+eq(fs.read(base + '/c.bin'), 'abc!', 'append mode appends')
+
+// ---- 错误 ----
+throws(fun(){ fs.open(base + '/x/y/f.txt', 'z') }, 'invalid mode throws')
+throws(fun(){ fs.open(base + '/nope.txt') }, 'opening a missing file for reading throws')
+
+// ---- 忘记 close：对象被回收时关闭句柄 ----
+fun leak(){
+    let f = fs.open(base + '/gc.txt', 'w')
+    f:write('x')
+}
+leak()
+Runtime.collect()
+eq(try{ fs.remove(base + '/gc.txt') }.status, true, 'GC closes a forgotten file handle')
+
+// ---- w+ 与 Buffer ----
+let rw = fs.open(base + '/rw.bin', 'w+')
+rw:write('ab')
+rw:seek(0)
+eq(rw:read(), 'ab', 'w+ reads back what was written')
+rw:close()
+
+let payload = Buffer(2)
+payload:write('hi')
+fs.write(base + '/buf.bin', payload)
+eq(fs.read(base + '/buf.bin'), 'hi', 'write accepts a Buffer')
+
+// ---- 清理 ----
+fs.remove(base, true)
+eq(fs.exists(base), false, 'cleanup removes the temp tree')

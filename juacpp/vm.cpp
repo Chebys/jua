@@ -15,6 +15,7 @@ VM::VM(){
     modules["json"] = makeJSON();
     modules["date"] = makeDate();
     modules["regex"] = makeRegex();
+    modules["fs"] = makeFS();
 }
 
 void VM::run(const string& script){

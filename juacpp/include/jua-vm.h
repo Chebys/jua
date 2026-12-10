@@ -34,6 +34,7 @@ namespace Jua {
     Object* RegexProto = nullptr; //regex 实例的原型（makeRegex 内设置）
     Object* MatchAllIterProto = nullptr; //String.matchAll 返回的迭代器共用的原型
     Object* ArrayEntriesProto = nullptr; //Array.entries 返回的迭代器共用的原型
+    Object* FileProto = nullptr; //fs.File 实例的原型（makeFS 内设置）
 
     NativeFunction* obj_new = nullptr;
     NativeFunction* obj_hasOwn = nullptr;
@@ -105,6 +106,7 @@ namespace Jua {
     Object* makeJSON();
     Object* makeDate();
     Object* makeRegex();
+    Object* makeFS();
     // 构造一个 regex 实例（供 String.match 等隐式构造使用）。
     // 模式或标志非法时抛 JuaError(Kind::Syntax)。
     Regex* buildRegexInstance(const std::string& pattern, const std::string& flags);
@@ -148,5 +150,9 @@ Array* buildMatchResult(VM* vm, const std::smatch& m, const std::string& input,
 // 替换占位符：$$/$&/$1-$9/$<name>/$`/$'
 std::string applyReplacement(const std::string& tpl, const std::smatch& m,
                              const std::string& input, Regex* rx);
+
+// ---- fs 辅助（m-fs.cpp 定义） ----
+// 把 Value* 转为 File*；不是文件对象时返回 nullptr。
+File* asFile(Value* self);
 
 }

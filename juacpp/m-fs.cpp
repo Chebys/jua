@@ -130,7 +130,7 @@ Object* VM::makeFS(){
         return f;
     };
 
-    auto fileCls = buildClass([open](jualist& args){ return open(args); });
+    auto fileCls = buildClass(open);
     FileProto = fileCls;
 
     fileCls->setProp("read", makeFunc([this](jualist& args) -> Value* {
@@ -219,7 +219,7 @@ Object* VM::makeFS(){
     }));
 
     fsmod->setProp("File", fileCls);
-    fsmod->setProp("open", makeFunc([open](jualist& args){ return open(args); }));
+    fsmod->setProp("open", makeFunc(open));
 
     // ---- 整文件读写 ----
     fsmod->setProp("read", makeFunc([this](jualist& args) -> Value* {

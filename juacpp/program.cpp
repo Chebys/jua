@@ -387,3 +387,23 @@ void Jua_PFunc::trace(VM* vm){
     //闭包持有定义作用域，必须跟着标记，否则 upenv 被回收后调用会访问野指针
     vm->markFrom(upenv);
 }
+
+Value* Jua_PFunc::call(jualist& args){
+    auto& stack = vm->callStack;
+    stack.push_back(name.empty() ? "<anonymous>" : name);
+    try{
+        auto env = new Scope(upenv);
+        decList->rawDeclare(env, args);
+        Value* ret = body->exec(env);
+        stack.pop_back();
+        return ret;
+    }catch(JuaError* e){
+        //此刻本帧还压在栈上，正好能记录完整的调用链
+        vm->captureFrames(e);
+        stack.pop_back();
+        throw;
+    }catch(...){
+        stack.pop_back();
+        throw;
+    }
+}

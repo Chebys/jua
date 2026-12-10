@@ -1,41 +1,70 @@
-// 错误模型：错误带分类（kind），try 通过 errorKind 暴露
+// 错误模型：错误一律是 Error 实例，带 name / message / traceback
 let {eq, ok} = require 'harness'
 
+// ---- throw 字符串：包成 Error 对象 ----
 let c = try{ throw 'boom' }
 eq(c.status, false, 'user error status')
-eq(c.errorKind, 'client', 'throw 产生的错误归为 client')
-ok(type(c.error) == 'string', 'error 仍是文本消息')
+eq(type(c.error), 'object', 'error 是对象')
+eq(c.error is Error, true, 'throw 字符串得到 Error')
+eq(c.error.name, 'Error', 'name 是 Error')
+eq(c.error.message, 'boom', 'message 保留文本')
+eq(String(c.error), 'Error: boom', 'toString 形如 name: message')
 
-let r = try{ null.missing }
-eq(r.errorKind, 'reference', '访问不存在的属性是 reference')
+// ---- 原生错误按类区分 ----
+let t = try{ 1 in 2 }
+eq(t.error is TypeError, true, '类型错误是 TypeError')
+eq(t.error is Error, true, 'TypeError 也是 Error')
+eq(t.error.name, 'TypeError', 'name 反映子类')
 
 let g = try{ undefinedName }
-eq(g.errorKind, 'reference', '未声明变量是 reference')
+eq(g.error is ReferenceError, true, '未声明变量是 ReferenceError')
 
-// 给未声明的变量赋值：以前抛 std::string，try 接不住，会直接终止程序
+let missing = try{ null.missing }
+eq(missing.error is ReferenceError, true, '访问不存在的属性也是 ReferenceError')
+
+let rng = try{ [1]:resize(-1) }
+eq(rng.error is RangeError, true, '越界是 RangeError')
+
 let a = try{ notDeclared = 1 }
 eq(a.status, false, '给未声明变量赋值会失败')
-eq(a.errorKind, 'reference', '该错误是 reference')
+eq(a.error is ReferenceError, true, '该错误是 ReferenceError')
 
-let t = try{ 1 in 2 }
-eq(t.errorKind, 'type', '对数字做 in 是 type')
-
+// ---- 成功时没有 error ----
 let okr = try{ return 7 }
 eq(okr.status, true, '成功时 status 为 true')
-eq(Object.get(okr, 'errorKind'), null, '成功时没有 errorKind')
+eq(Object.get(okr, 'error', 'absent'), 'absent', '成功时没有 error')
 
-// throw 也接受 Error 对象：对象本身随错误传递
-let raised = try{ throw(Error('bad')) }
+// ---- traceback：最内层在前 ----
+fun inner(){ throw(TypeError('deep')) }
+fun middle(){ return inner() }
+fun outer(){ return middle() }
+let tb = try(fun(){ return outer() }).error.traceback
+eq(type(tb), 'object', 'traceback 是数组')
+ok(tb:len() >= 4, 'traceback 记录调用链')
+eq(tb[0].name, 'inner', '最内层在前')
+eq(tb[1].name, 'middle', '第二帧')
+eq(tb[2].name, 'outer', '第三帧')
+eq(tb[tb:len() - 1].name, '<module>', '最外层是模块')
+
+// ---- throw Error 对象：对象本身随错误传递 ----
+let mine = Error('bad')
+eq(Object.get(mine, 'traceback', 'absent'), 'absent', '构造时没有 traceback')
+let raised = try{ throw(mine) }
 eq(raised.status, false, '抛出 Error 对象同样失败')
-eq(raised.errorKind, 'client', '抛出的 Error 对象归为 client')
-eq(type(raised.error), 'object', 'error 保留对象本身')
+eq(raised.error == mine, true, 'error 保留对象本身')
+ok(raised.error.traceback != null, '抛出时补上 traceback')
 eq(raised.error:toString(), 'Error: bad', '对象保留自己的消息')
 
+// ---- catch 收到的是对象 ----
 let caught = null
 try{ throw(Error('x')) }:catch(err){ caught = err }
 eq(type(caught), 'object', 'catch 收到的是 Error 对象')
+eq(caught.message, 'x', 'catch 能读 message')
 
-// 其他类型不能抛出
+// ---- 其他类型不能抛出 ----
 let bad = try{ throw(1) }
 eq(bad.status, false, '抛出非字符串非 Error 时报错')
-eq(bad.errorKind, 'type', '该报错属于 type')
+eq(bad.error is TypeError, true, '该报错是 TypeError')
+
+// ---- 不再暴露 errorKind ----
+eq(Object.get(c, 'errorKind', 'absent'), 'absent', '没有 errorKind')

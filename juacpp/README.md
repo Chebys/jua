@@ -66,5 +66,6 @@ jua.exe
 
 ## 错误
 
-* 错误带 `kind`，取值：`error`、`client`、`syntax`、`type`、`reference`、`range`。
-* `throw` 抛出的错误归为 `client`。
+* 错误是 `Error` 的实例，内置错误按类区分：`TypeError`、`RangeError`、`ReferenceError`、`SyntaxError`。
+* 每个错误带 `message`、`name` 与 `traceback`（帧数组，最内层在前）。
+* 未捕获时按 `Name: message` 打印，随后逐帧打印调用链。

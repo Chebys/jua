@@ -66,6 +66,10 @@ size_t VM::collect(){
     root(BufferProto, "BufferProto");
     root(RangeProto, "RangeProto");
     root(ErrorProto, "ErrorProto");
+    root(TypeErrorProto, "TypeErrorProto");
+    root(RangeErrorProto, "RangeErrorProto");
+    root(ReferenceErrorProto, "ReferenceErrorProto");
+    root(SyntaxErrorProto, "SyntaxErrorProto");
     root(TryResProto, "TryResProto");
     root(PairsProto, "PairsProto");
     root(MatchAllIterProto, "MatchAllIterProto");

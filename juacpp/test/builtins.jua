@@ -47,14 +47,15 @@ eq(okres.value, 42, 'try ok value')
 // 括号形式与块形式等价
 let erres = try(fun(){ throw 'boom' })
 eq(erres.status, false, 'try(fun(){ }) 也可用')
-ok(type(erres.error) == 'string', 'error surfaces as text')
+ok(erres.error is Error, 'error surfaces as an Error object')
 
 let viaBlock = try{ throw 'boom' }
 eq(viaBlock.status, false, 'try{ } 与之等价')
 
 let caught = null
 try{ throw 'oops' }:catch(err){ caught = err }
-ok(type(caught) == 'string', 'catch receives the error')
+ok(caught is Error, 'catch receives the error object')
+eq(caught.message, 'oops', 'catch sees the message')
 
 let blockValue = try{ return 5 }
 eq(blockValue.value, 5, 'try{ } 内的 return 成为返回的值')

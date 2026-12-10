@@ -24,11 +24,10 @@
 ## throw
 	throw(value)
 抛出错误，终止当前计算。
-* `value` 为字符串时，它成为错误消息。
-* `value` 为 [Error](classes.md#error) 的实例时，对象本身随错误一起抛出：[try](#try) 结果里的 `error` 与 `catch` 的实参都是这个对象。
+* `value` 为字符串时，它成为新 [Error](classes.md#error) 对象的 `message`。
+* `value` 为 [Error](classes.md#error) 的实例时，对象本身随错误一起抛出：[try](#try) 结果里的 `error` 与 `catch` 的实参都是这个对象；对象没有 `traceback` 时补上抛出点的调用链。
 * `value` 为其他类型时报错。
-* 抛出的错误一律归类为 `client`，见 [try](#try)。
-* 未被 `try` 捕获时，宿主打印错误并以非零退出码结束本次运行。
+* 未被 `try` 捕获时，宿主打印错误与 traceback，并以非零退出码结束本次运行。
 
 * 与 Lua 的 `error` 一样，`throw` 是普通函数，调用要写成 `throw(value)`。`throw '文本'` 也可行，因为 `throw` 是[可作被调者的形式](../表达式.md#调用)，可以接以字面字符串开头的尾随实参；而 `throw e` 是两个变量名相邻，不构成调用。
 
@@ -42,10 +41,10 @@
 
 失败时返回：
 
-	{status = false, error = 错误对象或错误文本, errorKind = 错误类别}
+	{status = false, error = 错误对象}
 
-* 抛出的若是 [Error](classes.md#error) 实例，`error` 就是该对象；否则 `error` 是带类型前缀的文本，如 `JuaTypeError: ...`。
-* `errorKind` 是类别名，见[错误处理](../抽象操作.md#错误处理)。
+* `error` 总是 [Error](classes.md#error) 的实例。内置错误按类别使用对应子类：类型错误是 `TypeError`，越界是 `RangeError`，变量或属性不存在是 `ReferenceError`。
+* 需要文本时用 `String(error)` 或 `error.message`。
 * 参数校验也在保护范围内：`try(1)` 不抛错，而是返回 `status = false`。
 * 结果对象具有 `catch` 方法，因此 `try{...}:catch(err){...}` 等价于 `try(fun(){...}):catch(fun(err){...})`：
 	* `status` 为真时 `catch` 不调用传入的函数，直接返回结果对象本身；

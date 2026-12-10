@@ -19,4 +19,4 @@ eq(require('mod/cache') == require('mod/cache'), true, 'file module is cached')
 // 循环导入不被允许：报错而不是无限递归
 let cyc = try{ require 'mod/cycle-a' }
 eq(cyc.status, false, 'circular import is rejected')
-ok(type(cyc.error) == 'string', 'circular import reports an error')
+ok(cyc.error is Error, 'circular import reports an Error object')

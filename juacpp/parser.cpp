@@ -535,7 +535,7 @@ bool ScriptReader::skipComment(){
 
 Expr* parsePrimaryTail(Expr*, TokensReader&);
 Expr* parseExpr(TokensReader&);
-Expr* parseFunc(TokensReader& reader);
+FunExpr* parseFunc(TokensReader& reader);
 Expr* parseBinExpr(TokensReader& reader, Expr* start);
 Expr* parseObj(TokensReader& reader);
 Stmts parseStatements(TokensReader& reader);
@@ -892,7 +892,7 @@ Expr* parseObj(TokensReader& reader){
 		reader.assertStr(",");
 	}
 }
-Expr* parseFunc(TokensReader& reader){
+FunExpr* parseFunc(TokensReader& reader){
     //从 Enclosure 开始读取
 	auto _args = reader.read();
 	if(_args->type != Token::PAREN)
@@ -1002,6 +1002,7 @@ Statement* parseStatement(TokensReader& reader){
             if(!name->isValidVarname)
                 throw new JuaSyntaxError("invalid function name", -1, -1, -1);
             auto func = parseFunc(reader);
+            func->name = name->str; //traceback 里显示声明名
             auto assignment = new DeclarationItem(new Varname(name->str), func);
             return new Declaration(new DeclarationList({assignment}));
         }

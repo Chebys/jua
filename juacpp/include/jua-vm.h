@@ -24,6 +24,10 @@ namespace Jua {
     Object* BufferProto = nullptr;
     Object* RangeProto = nullptr;
     Object* ErrorProto = nullptr;
+    Object* TypeErrorProto = nullptr;
+    Object* RangeErrorProto = nullptr;
+    Object* ReferenceErrorProto = nullptr;
+    Object* SyntaxErrorProto = nullptr;
     Object* TryResProto = nullptr;
     Object* DateProto = nullptr;
     Object* PairsProto = nullptr; //Object.pairs 返回的迭代器共用的原型
@@ -39,6 +43,7 @@ namespace Jua {
     std::unordered_set<Value*> allValues; //所有由本 VM 分配、受回收管理的值
     std::vector<Value*> gcRoots;          //求值期间临时根（调用帧、迭代器、参数表）
     std::vector<Scope*> scopeStack;       //正在执行的作用域；宿主手工触发回收时也要保活
+    std::vector<std::string> callStack;   //正在执行的 Jua 函数名，最内层在末尾；用于 traceback
     std::vector<Value*> markStack;        //标记阶段的显式栈，避免深递归
     size_t gcThreshold = 100000;          //存活值数超过它则在下个安全点回收
     size_t collectedCount = 0;            //累计回收次数（诊断用）
@@ -65,6 +70,11 @@ namespace Jua {
     void safePoint(Value* scope, Value* retval);
     size_t collect(); //立即回收，返回本次回收的个数
     size_t liveCount() const { return allValues.size(); }
+    // 把 C++ 侧的错误变成 Jua 的 Error 实例（含 message 与 traceback）。
+    // 若错误本身携带了 Error 对象（throw 的），直接返回那个对象。
+    Value* makeErrorValue(JuaError* e);
+    // 记录抛出点的调用链到 e->frames（只记录一次）。栈上的函数名来自 callStack。
+    void captureFrames(JuaError* e);
 
     protected:
     void initBuiltins();

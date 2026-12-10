@@ -283,23 +283,20 @@ struct Jua_PFunc: Function{
     Scope* upenv;
     DeclarationList* decList;
     FunctionBody* body;
-    Jua_PFunc(Scope* env, DeclarationList* list, FunctionBody* b):
-        Function(env->vm), upenv(env), decList(list), body(b){}
+    Jua_PFunc(Scope* env, DeclarationList* list, FunctionBody* b, std::string n = ""):
+        Function(env->vm), upenv(env), decList(list), body(b){ name = std::move(n); }
     void trace(VM* vm) override; //标记定义作用域，闭包因此保活
-	Value* call(jualist& args){
-		auto env = new Scope(upenv);
-		decList->rawDeclare(env, args);
-		return body->exec(env);
-	}
+	Value* call(jualist& args); //定义在 program.cpp：调用期间压栈，出错时记录 traceback
 };
 
 struct FunExpr: Expr{
     DeclarationList* decList;
     FunctionBody* body;
-	FunExpr(DeclarationList* dl, Stmts stmts):
-        decList(dl), body(new FunctionBody(stmts)){}
+    std::string name; //fun 声明里的名字；匿名函数为空
+	FunExpr(DeclarationList* dl, Stmts stmts, std::string n = ""):
+        decList(dl), body(new FunctionBody(stmts)), name(std::move(n)){}
 	Value* calc(Scope* env){
-		return new Jua_PFunc(env, decList, body);
+		return new Jua_PFunc(env, decList, body, name);
 	}
 };
 
@@ -310,10 +307,10 @@ struct JuaSyntaxError: JuaError{
     //输入在末尾处用完了，可能只是还没写完（REPL 据此判断是否继续读）
     bool incomplete = false;
     JuaSyntaxError(const std::string& msg, size_t p, size_t l, size_t c, bool inc = false):
-        JuaError(msg), pos(p), line(l), col(c), incomplete(inc){}
+        JuaError(msg, Kind::Syntax), pos(p), line(l), col(c), incomplete(inc){}
     std::string toDebugString() override {
-        if(pos == (size_t)-1) return std::format("JuaSyntaxError: {}", message);
-        return std::format("JuaSyntaxError: {} at {}:{}", message, line, col);
+        if(pos == (size_t)-1) return std::format("SyntaxError: {}", message);
+        return std::format("SyntaxError: {} at {}:{}", message, line, col);
     }
 };
 

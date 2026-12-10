@@ -241,11 +241,30 @@ Buffer 是可构造类：`Buffer(n)` 创建 n 字节的缓冲区。
 缓冲区的字节长度。
 
 ## Error
-Error 是可构造类：`Error(message)` 创建错误对象。
+Error 是错误对象的基类，可构造：`Error(message)` 创建错误对象。
+
+### Error 的类层次
+	Error
+	├── TypeError
+	├── RangeError
+	├── ReferenceError
+	└── SyntaxError
+
+* 内置错误按类别使用对应子类：类型错误是 `TypeError`，越界是 `RangeError`，变量或属性不存在是 `ReferenceError`，语法错误是 `SyntaxError`，其余是 `Error`。
+* 子类只用 `super` 指向 `Error`，`init` 与 `toString` 都从基类继承。因此 `e is Error` 对子类实例也为真。
+* 每个类都可构造：`TypeError('x')`、`RangeError()` 等。
+
 ### Error.init(self, message='')
 设置错误对象的 `message` 属性。message 省略为空串。
 ### Error.name
-值为 `'Error'`。
+错误类的名字：`'Error'`、`'TypeError'`、`'RangeError'`、`'ReferenceError'` 或 `'SyntaxError'`。子类各自覆盖。
+### Error.message
+错误消息，字符串，默认空串。
+### Error.traceback
+调用链，数组，元素是帧对象 `{name}`，最内层在前。
+* 错误对象创建时采集；`throw` 一个没有 `traceback` 的对象时补上。
+* 至多 20 帧，超出时丢弃外层并在末尾追加 `{name = '...'}`。
+* 帧的 `name`：有名函数用其名字，匿名函数为 `'<anonymous>'`，模块体为 `'<module>'`。
 ### Error.toString(self)
 返回 `name: message`。
 * name 缺省为 `"Error"`，message 缺省为 `"unknown"`。

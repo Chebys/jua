@@ -131,10 +131,37 @@ struct JuaRuntime: VM{
         }
         cout << str << '\n';
     };
+    static const char* errorName(const JuaError* e){
+        switch(e->kind){
+            case JuaError::Kind::Type:      return "TypeError";
+            case JuaError::Kind::Range:     return "RangeError";
+            case JuaError::Kind::Reference: return "ReferenceError";
+            case JuaError::Kind::Syntax:    return "SyntaxError";
+            default:                        return "Error";
+        }
+    }
+    static void printFrames(const JuaError* err){
+        for(auto& frame: err->frames)
+            std::cerr << "    at " << frame << '\n';
+    }
     void j_stderr(JuaError* err){
         //错误走 stderr，并标记本次运行失败；CLI 模式据此给出退出码
         cout.flush();
-        std::cerr << err->toDebugString() << '\n';
+        //throw 出来的 Error 对象按它自己的 toString 打印
+        if(auto withVal = dynamic_cast<JuaErrorWithVal*>(err)){
+            if(withVal->val && withVal->val->isInst(ErrorProto)){
+                std::cerr << withVal->val->toString() << '\n';
+                printFrames(err);
+                std::cerr.flush();
+                failed = true;
+                return;
+            }
+        }
+        if(auto syn = dynamic_cast<JuaSyntaxError*>(err))
+            std::cerr << syn->toDebugString() << '\n'; //带行列号
+        else
+            std::cerr << errorName(err) << ": " << err->message << '\n';
+        printFrames(err);
         std::cerr.flush();
         failed = true;
     }

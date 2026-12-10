@@ -5,6 +5,9 @@
 using namespace Jua;
 using std::string;
 
+// traceback 的外形：数组，每项形如 {name = "..."}，最内层在前
+static Array* framesToArray(VM* vm, const std::vector<std::string>& frames);
+
 VM::VM(){
     initBuiltins();
     makeGlobal();
@@ -30,7 +33,19 @@ Value* VM::eval(const string& script){
 Value* VM::evalIn(Scope* env, const string& script){
     //返回非空指针，可能需要垃圾回收
     auto body = parse(script);
-    return body->exec(env);
+    callStack.push_back("<module>");
+    try{
+        Value* ret = body->exec(env);
+        callStack.pop_back();
+        return ret;
+    }catch(JuaError* e){
+        captureFrames(e);
+        callStack.pop_back();
+        throw;
+    }catch(...){
+        callStack.pop_back();
+        throw;
+    }
 }
 
 void VM::own(Value* value){
@@ -114,6 +129,10 @@ void VM::makeGlobal(){
     _G->setProp("Buffer", BufferProto);
     _G->setProp("Range", RangeProto);
     _G->setProp("Error", ErrorProto);
+    _G->setProp("TypeError", TypeErrorProto);
+    _G->setProp("RangeError", RangeErrorProto);
+    _G->setProp("ReferenceError", ReferenceErrorProto);
+    _G->setProp("SyntaxError", SyntaxErrorProto);
     _G->setProp("_G", _G);
     _G->setProp("print", makeFunc([this](jualist& args){
         j_stdout(args);
@@ -138,13 +157,29 @@ void VM::makeGlobal(){
     _G->setProp("throw", makeFunc([this](jualist& args){
         if(args.size() < 1) throw new JuaTypeError("throw() requires at least one argument");
         Value* val = args[0];
-        //用户主动抛出的错误归为 Client 类
+        //字符串：包成一个 Error 对象，traceback 在抛出点采集
         if(val->type == Value::Str){
-            throw new JuaError(val->toString(), JuaError::Kind::Client);
+            auto e = new JuaError(val->toString(), JuaError::Kind::Client);
+            captureFrames(e);
+            auto obj = new Object(this, ErrorProto);
+            obj->setProp("message", new String(this, val->toString()));
+            obj->setProp("traceback", framesToArray(this, e->frames));
+            auto thrown = new JuaErrorWithVal(val->toString(), obj, JuaError::Kind::Client);
+            thrown->frames = e->frames; //宿主打印时也用这条链
+            delete e;
+            throw thrown;
         }
-        //Error 对象：连同对象本身一起抛出，try 与 catch 都能拿到它
+        //Error 对象：连同对象本身一起抛出；没有 traceback 的补上
         if(val->type == Value::Obj && val->isInst(ErrorProto)){
-            throw new JuaErrorWithVal(val->toString(), val, JuaError::Kind::Client);
+            auto obj = static_cast<Object*>(val);
+            auto e = new JuaError(obj->toString(), JuaError::Kind::Client);
+            captureFrames(e);
+            if(!obj->getOwn("traceback"))
+                obj->setProp("traceback", framesToArray(this, e->frames));
+            auto thrown = new JuaErrorWithVal(obj->toString(), obj, JuaError::Kind::Client);
+            thrown->frames = e->frames;
+            delete e;
+            throw thrown;
         }
         throw new JuaTypeError("throw() requires a string or an Error object");
         return Null::getInst(); // unreachable, but required for function signature
@@ -162,12 +197,8 @@ void VM::makeGlobal(){
             res->setProp("status", Boolean::getInst(true));
             return res;
         } catch (JuaError* e) {
-            //抛出的若是 Error 对象，就把对象本身交给调用者；否则给错误文本
-            if(auto withVal = dynamic_cast<JuaErrorWithVal*>(e))
-                res->setProp("error", withVal->val);
-            else
-                res->setProp("error", new String(this, e->toDebugString()));
-            res->setProp("errorKind", new String(this, e->kindName()));
+            //错误一律变成 Error 实例：类由 C++ 侧的类别决定，throw 出来的保留原对象
+            res->setProp("error", makeErrorValue(e));
             res->setProp("status", Boolean::getInst(false));
             delete e; //错误已经转成 jua 值，原对象可以释放
             return res;
@@ -1325,7 +1356,58 @@ Object* VM::makeErrorProto(){
         string message = msg ? msg->toString() : "unknown";
         return new String(self->vm, prefix + ": " + message);
     }));
+    // 子类：只用 super 指向 Error，name 各自覆盖；init / toString 都从 Error 继承
+    auto makeSubclass = [this, proto](const char* name){
+        auto sub = new Object(this, classProto);
+        sub->setProp("super", proto);
+        sub->setProp("name", new String(this, name));
+        return sub;
+    };
+    TypeErrorProto = makeSubclass("TypeError");
+    RangeErrorProto = makeSubclass("RangeError");
+    ReferenceErrorProto = makeSubclass("ReferenceError");
+    SyntaxErrorProto = makeSubclass("SyntaxError");
     return proto;
+}
+
+// traceback 的外形：数组，每项形如 {name = "..."}，最内层在前
+static Array* framesToArray(VM* vm, const std::vector<std::string>& frames){
+    auto arr = new Array(vm, {});
+    for(auto& f: frames){
+        auto frame = new Object(vm);
+        frame->setProp("name", new String(vm, f));
+        arr->items.push_back(frame);
+    }
+    return arr;
+}
+
+void VM::captureFrames(JuaError* e){
+    if(!e || !e->frames.empty()) return;
+    const size_t limit = 20;
+    size_t n = std::min(callStack.size(), limit);
+    for(size_t i = 0; i < n; i++)
+        e->frames.push_back(callStack[callStack.size() - 1 - i]);
+    if(callStack.size() > limit) e->frames.push_back("...");
+}
+
+Value* VM::makeErrorValue(JuaError* e){
+    captureFrames(e);
+    // throw 抛出的 Error 对象原样交回，不再另造一个
+    if(auto withVal = dynamic_cast<JuaErrorWithVal*>(e)){
+        if(withVal->val && withVal->val->isInst(ErrorProto)) return withVal->val;
+    }
+    Object* proto = ErrorProto;
+    switch(e->kind){
+        case JuaError::Kind::Type:      proto = TypeErrorProto; break;
+        case JuaError::Kind::Range:     proto = RangeErrorProto; break;
+        case JuaError::Kind::Reference: proto = ReferenceErrorProto; break;
+        case JuaError::Kind::Syntax:    proto = SyntaxErrorProto; break;
+        default: break;
+    }
+    auto obj = new Object(this, proto);
+    obj->setProp("message", new String(this, e->message));
+    obj->setProp("traceback", framesToArray(this, e->frames));
+    return obj;
 }
 Object* VM::makeTryResProto(){
     auto proto = new Object(this);

@@ -196,6 +196,7 @@ struct String: Value{
     std::string getTypeName(){ return "string"; }
 };
 struct Function: Value{
+    std::string name; //声明名；空串表示匿名，用于 traceback
     Function(VM* vm_);
     std::string toString(){ return "<function>"; }
     std::string getTypeName(){ return "function"; }
@@ -296,6 +297,8 @@ struct JuaError{
     enum class Kind{Error, Client, Syntax, Type, Reference, Range};
     std::string message;
     Kind kind = Kind::Error;
+    //抛出点的调用链，最内层在前。由 VM::captureFrames 在错误第一次穿过 Jua 调用帧时填入。
+    std::vector<std::string> frames;
     JuaError(std::string msg, Kind k = Kind::Error): message(std::move(msg)), kind(k){}
     JuaError(): JuaError("Unknown JuaError"){}
     virtual ~JuaError() = default;

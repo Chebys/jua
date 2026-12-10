@@ -141,7 +141,7 @@ Object* VM::makeFS(){
     auto fileCls = buildClass(open);
     FileProto = fileCls;
 
-    // File.read 与 File.readBuffer 共用：返回读到的字节
+    // File.read 与 File.readAsBuffer 共用：返回读到的字节
     auto readBytes = [](File* f, const jualist& args, size_t idx) -> string {
         auto s = streamOf(f, "read");
         if(!canRead(f->mode))
@@ -164,9 +164,9 @@ Object* VM::makeFS(){
         if(!f) throw new JuaTypeError("File.read(): self is not a file");
         return new String(this, readBytes(f, args, 1));
     }));
-    fileCls->setProp("readBuffer", makeFunc([this, readBytes](jualist& args) -> Value* {
+    fileCls->setProp("readAsBuffer", makeFunc([this, readBytes](jualist& args) -> Value* {
         auto f = asFile(args[0]);
-        if(!f) throw new JuaTypeError("File.readBuffer(): self is not a file");
+        if(!f) throw new JuaTypeError("File.readAsBuffer(): self is not a file");
         return bufferOf(this, readBytes(f, args, 1));
     }));
     fileCls->setProp("write", makeFunc([this](jualist& args) -> Value* {
@@ -248,8 +248,8 @@ Object* VM::makeFS(){
         ss << in.rdbuf();
         return new String(this, ss.str());
     }));
-    fsmod->setProp("readBuffer", makeFunc([this](jualist& args) -> Value* {
-        string path = argStr(args, 0, "fs.readBuffer()");
+    fsmod->setProp("readAsBuffer", makeFunc([this](jualist& args) -> Value* {
+        string path = argStr(args, 0, "fs.readAsBuffer()");
         std::ifstream in(toPath(path), std::ios::binary);
         if(!in.is_open()) throw new JuaError("fs: read " + path + ": cannot open");
         std::ostringstream ss;

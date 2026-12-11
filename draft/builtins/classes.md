@@ -8,7 +8,8 @@
 若无特别说明，`self` 表示对应类的实例。
 
 ## Object
-Object 是所有普通对象的原型。
+Object 提供操作对象的函数，同时也是可构造类：`Object()` 创建以它为原型的新对象。
+* 字面对象 `{...}` 没有原型，因此 `{} is Object` 为 false。
 
 ### Object.assign(target, *sources)
 把各源的**自身属性**依次复制到 target，返回 target。

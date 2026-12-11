@@ -79,7 +79,7 @@ void VM::initBuiltins(){
         if(args.size() < 2) throw new JuaTypeError("Object.next() requires 2 arguments");
         auto self = args[0];
         if(self->type != Value::Obj){
-            throw new JuaError("Range.next() called on a non-object");
+            throw new JuaError("Object.next() called on a non-object");
         }
         auto obj = static_cast<Object*>(self);
         auto key = args[1];

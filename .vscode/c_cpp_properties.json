@@ -3,9 +3,9 @@
         {
             "name": "Win32",
             "includePath": [
-                "${workspaceFolder}/**",
-                "${workspaceFolder}",
-                "${workspaceFolder}/include"
+                "${workspaceFolder}/juacpp/**",
+                "${workspaceFolder}/juacpp",
+                "${workspaceFolder}/juacpp/include"
             ],
             "defines": [
                 "_DEBUG",

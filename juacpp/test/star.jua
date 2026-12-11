@@ -1,0 +1,41 @@
+// 星号表达式：调用与数组里展开；灵活声明列表里接收剩余参数
+let {eq, ok, throws} = require 'harness'
+
+// ---- 使用处：展开 ----
+fun two(a, b){ return String(a) + '/' + String(b) }
+let args = [1, 2]
+eq(two(*args), '1/2', 'spread the whole list')
+eq(two(0, *args), '0/1', 'spread after a fixed argument')
+eq(two(*args, 0), '1/2', 'spread before a fixed argument')
+
+let left = [1]
+let right = [2, 3]
+eq([*left, *right]:join(','), '1,2,3', 'multiple spreads in an array')
+eq([*left, 0, *right]:join(','), '1,0,2,3', 'spread with an element in between')
+
+let prs = Object.pairs({a = 1})
+eq([*prs][0]:join('-'), 'a-1', 'spread a custom iterator')
+
+// ---- 定义处：剩余参数 ----
+fun collect(first, *rest){ return [first, rest] }
+let c = collect(1, 2, 3)
+eq(c[0], 1, 'first fixed parameter')
+eq(c[1]:join(','), '2,3', 'rest collects the extras')
+eq(collect(1)[1]:len(), 0, 'rest is empty when there are no extras')
+
+fun onlyStar(*all){ return all }
+eq(onlyStar():len(), 0, 'star-only parameter list')
+eq(onlyStar(7):join(','), '7', 'star-only collects everything')
+
+// ---- 解构数组 ----
+let [x, *more] = [10, 20, 30]
+eq(x, 10, 'destructuring takes the first value')
+eq(more:join(','), '20,30', 'destructuring collects the rest')
+let [p, *q] = [5]
+eq(q:len(), 0, 'destructuring rest can be empty')
+
+// ---- 展开要求可迭代（属性迭代只属于 for）----
+let num = 1
+throws(fun(){ two(*num) }, 'spreading a number throws')
+let obj = {a = 1}
+throws(fun(){ two(*obj) }, 'spreading a plain object throws')

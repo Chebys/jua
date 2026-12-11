@@ -1,0 +1,2 @@
+// expect-error: Expect "<primary>"
+switch(1) case(*a){ }

@@ -568,12 +568,25 @@ DeclarationList* parseDecList(TokensReader& reader){
 	}
 }
 DeclarationList* parseFlexDecList(TokensReader& reader){
-    //可空，可尾随逗号，读完 reader
+    //可空，可尾随逗号，读完 reader。星号项只能在末尾，最多一个。
     std::deque<DeclarationItem*> items;
+    std::string star;
     while(true){
-        if(reader.end())return new DeclarationList(items);
+        if(reader.end())return new DeclarationList(items, star);
+        auto tok = reader.preview();
+        if(tok && tok->str == "*"){
+            reader.read();
+            auto name = reader.read();
+            if(!name->isValidVarname)throw unexpected(name->str, "<varname>");
+            star = name->str;
+            if(reader.end())return new DeclarationList(items, star);
+            reader.assertStr(",");
+            if(!reader.end())
+                throw new JuaSyntaxError("Star parameter must be the last one", -1, -1, -1);
+            return new DeclarationList(items, star);
+        }
         items.push_back(parseDecItem(reader));
-        if(reader.end())return new DeclarationList(items);
+        if(reader.end())return new DeclarationList(items, star);
         reader.assertStr(",");
     }
 }
@@ -609,13 +622,20 @@ Expr* parseCond(TokensReader& reader){
     cl->reader.assetEnd();
     return cond;
 }
-FlexibleList* parseFlexExprList(TokensReader& reader){
-    //可空，可尾随逗号，读完 reader
-    //todo: *
+FlexibleList* parseFlexExprList(TokensReader& reader, bool allowStar = true){
+    //可空，可尾随逗号，读完 reader。星号项可以出现任意多个、任意位置。
     std::vector<Expr*> exprs;
     while(true){
         if(reader.end())return new FlexibleList(exprs);
-        exprs.push_back(parseExpr(reader));
+        auto tok = reader.preview();
+        if(allowStar && tok && tok->str == "*"){
+            reader.read();
+            auto name = reader.read();
+            if(!name->isValidVarname)throw unexpected(name->str, "<varname>");
+            exprs.push_back(new StarExpr(new Varname(name->str)));
+        }else{
+            exprs.push_back(parseExpr(reader));
+        }
         if(reader.end())return new FlexibleList(exprs);
         reader.assertStr(",");
     }
@@ -1033,7 +1053,7 @@ Statement* parseStatement(TokensReader& reader){
                     auto next = reader.read();
                     if(next->type!=Token::PAREN)throw unexpected(next->str, "(...)");
                     auto cl = static_cast<Enclosure*>(next);
-                    auto cond = parseFlexExprList(cl->reader);
+                    auto cond = parseFlexExprList(cl->reader, false); //case 不接受星号项
                     if(cond->exprs.empty())throw new JuaSyntaxError("Empty case condition", -1, -1, -1);
                     auto block = parseBlockOrStatement(reader);
                     cases.push_back(new CaseBlock(cond, block));

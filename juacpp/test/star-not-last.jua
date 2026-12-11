@@ -1,0 +1,2 @@
+// expect-error: Star parameter must be the last one
+fun bad(*a, b){ }

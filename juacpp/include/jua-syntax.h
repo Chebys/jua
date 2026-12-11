@@ -24,7 +24,9 @@ struct DeclarationItem{
 struct DeclarationList: Declarable{
     //static DeclarationList* fromNames()
     std::deque<DeclarationItem*> decItems;
-    DeclarationList(std::deque<DeclarationItem*> items): decItems(items){}
+    std::string starName; //非空表示末尾有 *name，接收多余的值
+    DeclarationList(std::deque<DeclarationItem*> items, std::string star = ""):
+        decItems(items), starName(std::move(star)){}
     void assign(Scope* env, Value* val); //仅用于左值数组
     void declare(Scope* env, Value* val); //仅用于左值数组
     void rawDeclare(Scope* env, const jualist&);
@@ -62,6 +64,13 @@ struct Varname: Expr, Declarable{
     Value* calc(Scope*);
     void assign(Scope* env, Value* val);
     void declare(Scope* env, Value* val);
+};
+//*varname：在表达式列表里展开该变量的值，在灵活声明列表里接收多余的值。
+//展开发生在列表构造处（FlexibleList::appendTo），因此这里的 calc 只取值。
+struct StarExpr: Expr{
+    Varname* var;
+    StarExpr(Varname* v): var(v){}
+    Value* calc(Scope* env);
 };
 struct OptionalPropRef: Expr{
     Expr* expr;

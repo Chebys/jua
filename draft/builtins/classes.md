@@ -27,7 +27,7 @@ Object 提供操作对象的函数，同时也是可构造类：`Object()` 创�
 对象自身的所有键值对（二元数组）构成的数组
 ### Object.fromEntries(entries)
 由键值对序列构成新对象并返回。
-* `entries` 是[可迭代对象](../抽象操作.md#迭代)；每项是二元数组 `[key, value]`，否则报 type 错误。
+* `entries` 是[可迭代对象](../抽象操作.md#可迭代对象)；每项是二元数组 `[key, value]`，否则报 type 错误。
 * key 必须是字符串，否则报 type 错误；value 可以是任意值。
 * 后出现的键覆盖先出现的键。
 * 与 [Object.entries](#objectentriesobj) 互为逆操作：`Object.fromEntries(Object.entries(o))` 复制出 o 的自身属性。
@@ -208,14 +208,14 @@ Boolean 是所有布尔值的原型。
 ## Function
 Function 是所有函数（原生函数与自定义函数）的原型。
 ## Array
-Array 是所有数组的原型。`Array(iterable)` 把可迭代对象的元素收集为新数组。
+Array 是所有数组的原型。`Array(iterable)` 把[可迭代对象](../抽象操作.md#可迭代对象)的元素收集为新数组。
 ### Array.entries(self)
 返回可迭代对象，产生 `[index, value]` 二元数组。
 ### Array.getItem(self, i)
 返回第 i 个元素。
 * 索引按[下标](../值与类型.md)规则回绕，负数从末尾算起。
 ### Array.join(self, sep='')
-把元素依次转换为字符串，再用 sep 连接。self 可以是任意可迭代对象。
+把元素依次转换为字符串，再用 sep 连接。self 可以是任意[可迭代对象](../抽象操作.md#可迭代对象)。
 ### Array.len(self)
 元素个数。
 ### Array.pop(self)
@@ -237,7 +237,7 @@ Array 是所有数组的原型。`Array(iterable)` 把可迭代对象的元素�
 从 start 起删除 deleteCount 个元素，再在原位插入 items，返回 null。
 * start 为负时从末尾算起；deleteCount 为负按 0 处理；越界钳制。
 ### Array.toString(self)
-返回 `[a, b]` 形式的字符串，元素用 [ToString](../抽象操作.md#tostring)。self 可以是任意可迭代对象。
+返回 `[a, b]` 形式的字符串，元素用 [ToString](../抽象操作.md#tostring)。self 可以是任意[可迭代对象](../抽象操作.md#可迭代对象)。
 ### Array.unshift(self, item)
 把实参依次插到开头，返回 null。
 

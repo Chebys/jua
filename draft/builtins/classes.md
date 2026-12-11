@@ -156,6 +156,14 @@ item 为字符串时判断 self 是否包含它（子串）；否则为 false。
 ### String.getItem(self, i)
 返回第 i 个字节构成的单字节字符串。
 * 索引按[下标](../值与类型.md)规则回绕，负数从末尾算起。
+### String.indexOf(self, needle, from=0)
+返回 needle 作为子串首次出现的字节下标，找不到返回 -1。
+* needle 必须是字符串；空串时返回 from。
+* from 是搜索的起点：省略为 0，负数从末尾算起，越界钳制到 `[0, 长度]`。
+### String.lastIndexOf(self, needle, from=长度)
+返回 needle 作为子串最后一次出现的字节下标（匹配的起点不超过 from），找不到返回 -1。
+* needle 必须是字符串；空串时返回 from。
+* from 是搜索的上界：省略为长度，负数从末尾算起，越界钳制到 `[0, 长度]`。
 ### String.len(str)
 字节数。
 ### String.lower(str)

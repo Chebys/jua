@@ -563,6 +563,47 @@ Object* VM::makeStringProto(){
         if(args[0]->type != Value::Str)throw new JuaError("String.getItem() called on non-string value");
         return args[0]->getItem(args[1]);
     }));
+    proto->setProp("indexOf", makeFunc([](jualist& args) -> Value* {
+        if(args.size() < 2) throw new JuaTypeError("String.indexOf() requires 2 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.indexOf() called on non-string value");
+        if(args[1]->type != Value::Str) throw new JuaTypeError("String.indexOf(): needle must be a string");
+        const string& s = static_cast<String*>(self)->value;
+        const string& needle = static_cast<String*>(args[1])->value;
+        int64_t len = (int64_t)s.size();
+        int64_t from = 0;
+        if(args.size() > 2){
+            from = args[2]->toInt();
+            if(from < 0) from += len; //负数从末尾算起
+            if(from < 0) from = 0;
+            if(from > len) from = len;
+        }
+        auto pos = s.find(needle, (size_t)from);
+        return new Number(self->vm, pos == string::npos ? -1.0 : (double)pos);
+    }));
+    proto->setProp("lastIndexOf", makeFunc([](jualist& args) -> Value* {
+        if(args.size() < 2) throw new JuaTypeError("String.lastIndexOf() requires 2 arguments");
+        auto self = args[0];
+        if(self->type != Value::Str) throw new JuaTypeError("String.lastIndexOf() called on non-string value");
+        if(args[1]->type != Value::Str) throw new JuaTypeError("String.lastIndexOf(): needle must be a string");
+        const string& s = static_cast<String*>(self)->value;
+        const string& needle = static_cast<String*>(args[1])->value;
+        int64_t len = (int64_t)s.size();
+        int64_t from = len;
+        if(args.size() > 2){
+            from = args[2]->toInt();
+            if(from < 0) from += len; //负数从末尾算起
+            if(from < 0) from = 0;
+            if(from > len) from = len;
+        }
+        if(needle.empty()) return new Number(self->vm, (double)from);
+        int64_t needleLen = (int64_t)needle.size();
+        if(needleLen > len) return new Number(self->vm, -1.0);
+        //匹配的起点不能超过 from
+        int64_t start = std::min(from, len - needleLen);
+        auto pos = s.rfind(needle, (size_t)start);
+        return new Number(self->vm, pos == string::npos ? -1.0 : (double)pos);
+    }));
     proto->setProp("match", makeFunc([this](jualist& args){
         if(args.size() < 2) throw new JuaTypeError("String.match() requires 2 arguments");
         auto self = args[0];

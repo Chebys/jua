@@ -1,22 +1,31 @@
 {
-    // See https://go.microsoft.com/fwlink/?LinkId=733558
-    // for the documentation about the tasks.json format
-    // Single host: main.cpp. test.cpp is deprecated and no longer built.
-    // Sources live in juacpp/, artifacts go to build/ at the repo root.
-    // For the optimized build run: pwsh juacpp/build.ps1 -Release
+    // Build through juacpp/build.ps1: one place owns the source list and the flags.
+    // jua-build is the debug build (default for Ctrl+Shift+B); jua-build-release adds -O2 -s.
+    // Both write the same artifact, build/jua.exe.
     "version": "2.0.0",
     "tasks": [
         {
             "label": "jua-build",
             "type": "shell",
-            "command": "g++",
+            "command": "powershell",
             "args": [
-                "-std=c++20", "-g", "-Wall", "-Wextra",
-                "-I./include",
-                "debug.cpp", "value.cpp", "gc.cpp", "parser.cpp", "program.cpp", "vm.cpp", "m-math.cpp", "m-json.cpp", "m-date.cpp", "m-regex.cpp", "m-fs.cpp", "main.cpp",
-                "-o", "../build/jua.exe"
+                "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", "${workspaceFolder}/juacpp/build.ps1"
             ],
             "options": { "cwd": "${workspaceFolder}/juacpp" },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "jua-build-release",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", "${workspaceFolder}/juacpp/build.ps1", "-Release"
+            ],
+            "options": { "cwd": "${workspaceFolder}/juacpp" },
+            "group": "build",
             "problemMatcher": "$gcc"
         }
     ]

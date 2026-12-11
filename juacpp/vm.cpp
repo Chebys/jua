@@ -930,6 +930,32 @@ Object* VM::makeObjectProto(){
         }
         return arr;
     }));
+    proto->setProp("fromEntries", makeFunc([this](jualist& args){
+        if(args.size() < 1) throw new JuaTypeError("Object.fromEntries() requires 1 argument");
+        auto src = args[0];
+        //数组、对象（按键迭代）或带 next 元方法的自定义可迭代值
+        bool iterable = src->isType(Array::type_id) || src->type == Value::Obj || src->getMetaMethod("next");
+        if(!iterable)
+            throw new JuaTypeError("Object.fromEntries(): argument is not iterable");
+        auto obj = new Object(this);
+        //迭代过程中会分配新值，obj 必须作为根保活
+        RootGuard guard(this);
+        this->gcRoots.push_back(obj);
+        auto iter = src->getIterator(this->obj_next);
+        while(auto item = iter->next()){
+            if(!item->isType(Array::type_id))
+                throw new JuaTypeError("Object.fromEntries() expects [key, value] arrays");
+            auto pair = static_cast<Array*>(item);
+            if(pair->items.size() != 2)
+                throw new JuaTypeError("Object.fromEntries() expects [key, value] pairs");
+            auto key = pair->items[0];
+            if(key->type != Value::Str)
+                throw new JuaTypeError("Object.fromEntries() requires string keys");
+            obj->setProp(key->toString(), pair->items[1]);
+        }
+        delete iter;
+        return obj;
+    }));
     // 迭代器原型只建一次：元方法只查原型，next 必须挂在原型上。
     // 实例只持有被迭代对象，进度由迭代键（上一次的键）携带。
     PairsProto = new Object(this);

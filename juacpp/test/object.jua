@@ -99,3 +99,16 @@ for([k, v] in Object.pairs(kv)){
 eq(pairSum, 3, 'pairs yields key-value pairs')
 eq(seenPairs.a, 1, 'pairs keys match')
 eq(seenPairs.b, 2, 'pairs values match')
+
+// Object.fromEntries：entries 的逆操作
+let fe = Object.fromEntries([['a', 1], ['b', 2]])
+eq(fe.a, 1, 'fromEntries builds an object')
+eq(fe.b, 2, 'fromEntries keeps the second key')
+eq(Object.fromEntries([['x', 1], ['x', 2]]).x, 2, 'later key wins')
+eq(Object.fromEntries(Object.entries(fe)).b, 2, 'fromEntries inverts Object.entries')
+eq(Object.fromEntries(Object.pairs({k = 7})).k, 7, 'fromEntries accepts Object.pairs')
+eq(Object.keys(Object.fromEntries([])):len(), 0, 'empty entries gives an empty object')
+throws(fun(){ Object.fromEntries([['a']]) }, 'entry must have two items')
+throws(fun(){ Object.fromEntries([[1, 2]]) }, 'key must be a string')
+throws(fun(){ Object.fromEntries(['x']) }, 'entry must be an array')
+throws(fun(){ Object.fromEntries(1) }, 'argument must be iterable')

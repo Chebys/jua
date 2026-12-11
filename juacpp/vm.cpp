@@ -930,18 +930,15 @@ Object* VM::makeObjectProto(){
         }
         return arr;
     }));
-    proto->setProp("fromEntries", makeFunc([this](jualist& args){
+    proto->setProp("fromEntries", makeFunc([this](jualist& args) -> Value* {
         if(args.size() < 1) throw new JuaTypeError("Object.fromEntries() requires 1 argument");
         auto src = args[0];
-        //数组、对象（按键迭代）或带 next 元方法的自定义可迭代值
-        bool iterable = src->isType(Array::type_id) || src->type == Value::Obj || src->getMetaMethod("next");
-        if(!iterable)
-            throw new JuaTypeError("Object.fromEntries(): argument is not iterable");
         auto obj = new Object(this);
         //迭代过程中会分配新值，obj 必须作为根保活
         RootGuard guard(this);
         this->gcRoots.push_back(obj);
-        auto iter = src->getIterator(this->obj_next);
+        //属性迭代只属于 for 语句；这里要求真正的可迭代对象（数组或带 next 元方法的值）
+        auto iter = src->getIterator();
         while(auto item = iter->next()){
             if(!item->isType(Array::type_id))
                 throw new JuaTypeError("Object.fromEntries() expects [key, value] arrays");

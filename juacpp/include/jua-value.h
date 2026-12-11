@@ -97,7 +97,9 @@ struct Value{
     virtual Boolean* le(Value*);
     virtual Value* range(Value*);
 
-    virtual JuaIterator* getIterator(Function* next=nullptr); //优先使用元方法 "next"
+    //有 next 元方法时用它迭代；否则用 next 参数（默认迭代函数）。属性迭代只用于 for 语句，
+    //因此只有 for 会传入 VM::obj_next，其它调用点传 nullptr 表示只接受真正的可迭代对象。
+    virtual JuaIterator* getIterator(Function* next=nullptr);
     virtual void collectItems(jualist&); //仅用于可迭代对象
     virtual bool operator==(Value* val);
     virtual bool isInst(Value* klass); //用于 is 运算符：判断原型/父类链

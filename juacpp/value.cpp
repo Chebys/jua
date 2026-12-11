@@ -224,7 +224,8 @@ double Value::toNumber(){
 JuaIterator* Value::getIterator(Function* next){
     auto nextFn = getMetaMethod("next");
     if(!nextFn){
-        //没有 next 元方法时退回宿主给的默认迭代函数（Object.next），它只能迭代对象
+        //没有 next 元方法时退回传入的默认迭代函数（目前只有 for 语句传 Object.next），
+        //它是属性迭代，只能作用于对象；其它调用点不传，于是非可迭代值在这里就失败。
         if(!next || type != Obj)
             throw new JuaTypeError("value is not iterable");
         nextFn = next;

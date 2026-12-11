@@ -24,6 +24,15 @@ Object 是所有普通对象的原型。
 
 ### Object.entries(obj)
 对象自身的所有键值对（二元数组）构成的数组
+### Object.fromEntries(entries)
+由键值对序列构成新对象并返回。
+* `entries` 是[可迭代对象](../抽象操作.md#迭代)；每项是二元数组 `[key, value]`，否则报 type 错误。
+* key 必须是字符串，否则报 type 错误；value 可以是任意值。
+* 后出现的键覆盖先出现的键。
+* 与 [Object.entries](#objectentriesobj) 互为逆操作：`Object.fromEntries(Object.entries(o))` 复制出 o 的自身属性。
+
+例：`Object.fromEntries([['a', 1], ['b', 2]])` 得到 `{a = 1, b = 2}`。
+
 ### Object.get(obj, key, default=null)
 对 obj（未必是对象）进行[属性访问](../抽象操作.md#属性访问)
 * 相比直接抽取，不会因为属性不存在而报错

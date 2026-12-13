@@ -753,6 +753,17 @@ Expr* parsePrimaryTail(Expr* start, TokensReader& reader){
                 if(name->type!=Token::WORD)throw unexpected(name->str, "<method name>");
                 auto wrapper = new MethWrapper(start, name->str);
                 return parsePrimaryTail(wrapper, reader);
+            }else if(next->str=="?:"){ //可选方法调用，必须带实参列表
+                reader.read();
+                auto name = reader.read();
+                if(name->type!=Token::WORD)throw unexpected(name->str, "<method name>");
+                auto argsTok = reader.preview();
+                if(!argsTok || argsTok->type!=Token::PAREN)
+                    throw unexpected(argsTok ? argsTok->str : "end of input", "(...)");
+                reader.read();
+                auto cl = static_cast<Enclosure*>(argsTok);
+                auto args = parseFlexExprList(cl->reader);
+                return parsePrimaryTail(new OptionalMethCall(start, name->str, args), reader);
             }
             return start;
         case Token::PAREN:{

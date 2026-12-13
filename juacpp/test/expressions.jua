@@ -46,6 +46,18 @@ let bound = obj:meth
 eq(bound('?'), 'jua?', 'method wrapper escapes')
 eq(obj?.missing, null, 'optional prop')
 
+// 可选方法调用
+let om = {m = fun(self, x){ return 'm:' + String(x) }}
+eq(om?:m(1), 'm:1', 'optional method call')
+eq(null?:m(1), null, 'null target gives null')
+eq('abc'?:len(), 3, 'optional method call works on non-objects')
+eq(om?:m(2):len(), 3, 'optional method call can be chained')
+let omSide = 0
+fun omArg(){ omSide += 1; return 1 }
+eq(null?:m(omArg()), null, 'null target short-circuits')
+eq(omSide, 0, 'arguments are not evaluated when the target is null')
+throws(fun(){ om?:nope() }, 'missing method throws')
+
 // 二元运算：先左操作数的元方法，再右操作数的
 let Adder = class({__add(self, o){ return 'added' }})
 eq(Adder() + 1, 'added', '左操作数的 __add')

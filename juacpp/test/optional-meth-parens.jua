@@ -1,0 +1,3 @@
+// expect-error: Expect "(...)"
+let o = {m = fun(self){ }}
+o?:m'x'

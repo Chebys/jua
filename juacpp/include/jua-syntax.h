@@ -3,6 +3,7 @@
 #include "jua-operators.h"
 #include <format>
 namespace Jua {
+struct FlexibleList;
 struct Expr{
     virtual Value* calc(Scope* env) = 0;
 };
@@ -88,6 +89,14 @@ struct MethWrapper: Expr{
     Expr* expr;
     std::string key;
     MethWrapper(Expr* e, std::string n): expr(e), key(n){}
+    Value* calc(Scope* env);
+};
+// primary ?: word (args)：primary 为 null 时结果为 null，否则等价 primary:word(args)
+struct OptionalMethCall: Expr{
+    Expr* target;
+    std::string key;
+    FlexibleList* args;
+    OptionalMethCall(Expr* t, std::string k, FlexibleList* a): target(t), key(k), args(a){}
     Value* calc(Scope* env);
 };
 struct UnitaryExpr: Expr{

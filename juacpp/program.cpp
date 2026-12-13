@@ -174,6 +174,21 @@ Value* MethWrapper::calc(Scope* env){
         return meth->call(args);
     }, {obj, meth});
 }
+Value* OptionalMethCall::calc(Scope* env){
+    auto obj = target->calc(env);
+    //null 时短路：方法名与实参都不求值
+    if(obj->type == Value::Null) return Null::getInst();
+    auto meth = obj->getProp(key);
+    if(!meth)throw new JuaError(std::format("no method: {}", key));
+    auto list = args->calc(env);
+    //接收者、方法与被求值的实参都要在调用期间保活
+    RootGuard guard(env->vm);
+    env->vm->gcRoots.push_back(obj);
+    env->vm->gcRoots.push_back(meth);
+    for(auto v: list)env->vm->gcRoots.push_back(v);
+    list.push_front(obj);
+    return meth->call(list);
+}
 Value* Subscription::calc(Scope* env){
     auto obj = expr->calc(env);
     //obj 只存在于 C++ 栈上，键的求值可能触发回收

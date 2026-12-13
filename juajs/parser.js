@@ -1,7 +1,7 @@
 import {JuaSyntaxError} from 'jua/value';
 import {uniOperator, binOperator} from 'jua/operator';
 import {
-	UnitaryExpr, BinaryExpr, TernaryExpr, LiteralNum, LiteralStr, Template, Keyword, Varname,
+	UnitaryExpr, BinaryExpr, TernaryExpr, LiteralNum, LiteralStr, Template, Keyword, Varname, StarExpr,
 	OptionalPropRef, PropRef, MethWrapper, Subscription, Call, ObjExpr, ArrayExpr, FunExpr, Assignment,
 	Declarable, DeclarationItem, DeclarationList, LeftObj,
 	ExprStatement, Declaration, Return, Break, Continue, IfStatement, SwitchStatement, CaseBlock, WhileStatement, ForStatement, Block, FunctionBody
@@ -429,6 +429,8 @@ function parseStatement(reader){
 						let exprs = parseFlexExprList(parened.reader);
 						if(exprs.length==0)
 							throw new JuaSyntaxError('Missing caseExpression');
+						if(exprs.some(e=>e instanceof StarExpr))
+							throw new JuaSyntaxError('case does not accept star expressions');
 						let block = parseBlockOrStatement(reader);
 						caseBlocks.push(new CaseBlock(exprs, block));
 					}else if(nextStr=='else'){
@@ -617,10 +619,10 @@ function parsePrimary(reader){ //初等表达式，可以是一元运算符+初�
 					token.reader.assetEnd();
 				}
 			}
-			return new Template(strlist, exprs);
+			return parsePrimaryTail(new Template(strlist, exprs), reader);
 		}
 		case 'bq_str':
-			return new LiteralStr(value.str.slice(1,-1));
+			return parsePrimaryTail(new LiteralStr(value.str.slice(1,-1)), reader);
 		case '()':{
 			let expr = parseExpr(value.reader);
 			value.reader.assetEnd();
@@ -710,19 +712,18 @@ function parsePrimaryTail(head, reader){
 	}
 }
 function parseFlexExprList(reader){
-	//可空，允许尾随逗号
-	//读完 reader
-	//todo: 返回值需要专门的类
-	let list = [], starlist = [], starred = false;
+	//可空，允许尾随逗号；星号项可以任意多个、任意位置
+	//读完 reader，返回表达式（或 StarExpr）数组
+	let list = [];
 	while(true){
 		if(reader.end())
 			return list;
 		if(reader.previewStr()=='*'){
-			starred = true;
-			this.read();
-			starlist.push(parseExpr(reader));
-		}else if(starred){
-			throw new JuaSyntaxError("Expect '*'");
+			reader.read();
+			let name = reader.read();
+			if(!name.isValidVarname)
+				throw new JuaSyntaxError('Expect varname after *');
+			list.push(new StarExpr(name.str));
 		}else{
 			list.push(parseExpr(reader));
 		}
@@ -733,14 +734,23 @@ function parseFlexExprList(reader){
 }
 function parseFlexDecList(reader){
 	//读完 reader，可空
-	//返回 DeclarationList
+	//返回 DeclarationList；星号项只能出现在末尾，最多一个
 	let items = [];
 	while(true){
 		//此时刚开始读取或读完上一个逗号
 		if(reader.end())
 			return new DeclarationList(items);
 		if(reader.previewStr()=='*'){
-			todo
+			reader.read();
+			let name = reader.read();
+			if(!name.isValidVarname)
+				throw new JuaSyntaxError('Expect varname after *');
+			if(reader.end())
+				return new DeclarationList(items, name.str);
+			reader.assertStr(',');
+			if(!reader.end())
+				throw new JuaSyntaxError('Star parameter must be the last one');
+			return new DeclarationList(items, name.str);
 		}
 		items.push(parseDecItem(reader));
 		if(reader.end())

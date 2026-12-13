@@ -1,11 +1,7 @@
 import {
 	Scope, Jua_Null, Jua_Num, Jua_Str, Jua_Bool, Jua_Obj, Jua_Array, Jua_Func, Jua_NativeFunc, Jua_Buffer,
-	JuaTypeError
+	JuaTypeError, errorProtos
 } from 'jua/value';
-
-function initBuiltins(process){
-	todo
-}
 
 function _buildClass(proto, ctor){ //ctor为Jua_Func
 	let classProto = new Jua_Obj;
@@ -156,7 +152,14 @@ function registerCoding(label){ // 8/16/32位整数，32/64位浮点数
 	}));
 }
 ['Uint8', 'Uint16', 'Uint32', 'Int8', 'Int16', 'Int32', 'Float32', 'Float64'].forEach(registerCoding);
-Jua_Num.proto.setProp('parse', ()=>todo);
+Jua_Num.proto.setProp('parse', new Jua_NativeFunc(str=>{
+	if(!(str instanceof Jua_Str))
+		throw new JuaTypeError('Expect string');
+	//与数字字面量同形：可选符号、整数、小数、指数
+	if(!/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(str.value))
+		return Jua_Null.inst;
+	return new Jua_Num(Number(str.value));
+}));
 
 buildClass(Jua_Str.proto, val=>{
 	if(!val)
@@ -237,6 +240,8 @@ errorProto.setProp('toString', new Jua_NativeFunc(err=>{
 	msg = msg ? msg.toString() : '';
 	return new Jua_Str(msg ?  name+': '+msg : name);
 }));
+//value.js 里 try 把错误转成 jua 对象时用这个原型；接上后错误对象才有 name / toString
+errorProtos.Error = errorProto;
 
 buildClass(Jua_Array.proto, iterable=>{
 	let items = [];
@@ -311,6 +316,24 @@ Jua_Buffer.proto.setProp('clear', new Jua_NativeFunc(self=>{
 Jua_Buffer.proto.setProp('len', new Jua_NativeFunc(obj=>obj?.getProp('length')));
 
 
+//JSON 的 js 值转成 jua 值
+function jsToJua(val){
+	if(val === null) return Jua_Null.inst;
+	switch(typeof val){
+		case 'boolean': return val ? Jua_Bool.true : Jua_Bool.false;
+		case 'number': return new Jua_Num(val);
+		case 'string': return new Jua_Str(val);
+		case 'object': {
+			if(Array.isArray(val))
+				return new Jua_Array(val.map(jsToJua));
+			let obj = new Jua_Obj;
+			for(let k in val)
+				obj.setProp(k, jsToJua(val[k]));
+			return obj;
+		}
+	}
+	throw new JuaTypeError('not JSON serializable');
+}
 let JuaJSON = new Jua_Obj;
 JuaJSON.setProp('encode', new Jua_NativeFunc(val=>{
 	if(!val)
@@ -318,5 +341,15 @@ JuaJSON.setProp('encode', new Jua_NativeFunc(val=>{
 	let str = JSON.stringify(val); //递归调用toJSON
 	return new Jua_Str(str);
 }));
-JuaJSON.setProp('decode', ()=>todo);
+JuaJSON.setProp('decode', new Jua_NativeFunc(str=>{
+	if(!(str instanceof Jua_Str))
+		throw new JuaTypeError('Expect string');
+	let js;
+	try{
+		js = JSON.parse(str.value);
+	}catch(e){
+		throw new JuaTypeError('Invalid JSON: ' + e.message);
+	}
+	return jsToJua(js);
+}));
 export {buildClass, classProto, errorProto, init_error, JuaJSON};

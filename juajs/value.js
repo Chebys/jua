@@ -40,7 +40,7 @@ class Jua_Val{
 		let hasFn = this.getMetaMethod('hasItem');
 		if(hasFn)
 			return hasFn.call([this, key]);
-		throw 'Unable to hasItem: '+this;
+		throw new JuaTypeError('Unable to hasItem: '+this);
 	}
 	getItem(key){ //key为jua值；总是返回jua值
 		let getFn = this.getMetaMethod('getItem');

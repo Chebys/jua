@@ -30,7 +30,7 @@ class JuaProcess{ //目前，一次只能创建一个实例，否则内置值冲
 				throw err;
 		}
 	}
-	eval(script, {global=false, fileName=''}){
+	eval(script, {global=false, fileName=''} = {}){
 		let body = parse(script, {fileName});
 		let env = global ? this._G : new Scope(this._G)
 		return body.exec(env);

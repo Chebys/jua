@@ -65,7 +65,6 @@ class DeclarationItem{ //不是Declarable
 	}
 }
 class DeclarationList extends Declarable{
-	//todo: *args
 	//3种作用：变量声明、函数参数、左值数组
 	static fromNames(names){
 		return new DeclarationList(names.map(name=>{
@@ -76,7 +75,7 @@ class DeclarationList extends Declarable{
 	constructor(decItems, restArgname=''){
 		super();
 		this.decItems = decItems;
-		this.restArgname = restArgname; //todo
+		this.restArgname = restArgname; //非空表示末尾有 *name，接收剩余的值
 	}
 	toVarDecList(){
 		for(let item of this.decItems)
@@ -84,10 +83,16 @@ class DeclarationList extends Declarable{
 		return this;
 	}
 	assign(env, list){ //仅用于左值数组，list非空
-		this.forEach(env, list[Symbol.iterator](), (item, val)=>item.assign(env, val));
+		let it = list[Symbol.iterator]();
+		let rest = this.forEach(env, it, (item, val)=>item.assign(env, val));
+		if(this.restArgname)
+			new Varname(this.restArgname).assign(env, new Jua_Array(rest));
 	}
 	declare(env, list){ //仅用于左值数组，list非空
-		this.forEach(env, list[Symbol.iterator](), (item, val)=>item.declare(env, val));
+		let it = list[Symbol.iterator]();
+		let rest = this.forEach(env, it, (item, val)=>item.declare(env, val));
+		if(this.restArgname)
+			new Varname(this.restArgname).declare(env, new Jua_Array(rest));
 	}
 	rawDeclare(env, args=[]){ //用于变量声明、函数参数
 		function tarckDeclare(decItem, val){
@@ -98,15 +103,48 @@ class DeclarationList extends Declarable{
 					throw new JuaTypeError('Missing argument: '+decItem.declarable, {cause:decItem});
 			});
 		}
-		this.forEach(env, args[Symbol.iterator](), tarckDeclare);
+		let it = args[Symbol.iterator]();
+		let rest = this.forEach(env, it, tarckDeclare);
+		if(this.restArgname)
+			new Varname(this.restArgname).declare(env, new Jua_Array(rest));
 	}
-	forEach(env, iterator, fn){ //iterator instanceof JuaIterator
+	forEach(env, iterator, fn){ //iterator 为迭代器，返回收集到的剩余值
 		//对每个DeclarationItem和取得的值调用 fn(item, val)
 		for(let item of this.decItems){
 			let {value, done} = iterator.next();
 			fn(item, done ? null : value);
 		}
+		let rest = [];
+		if(this.restArgname){
+			for(let r = iterator.next(); !r.done; r = iterator.next())
+				rest.push(r.value);
+		}
+		return rest;
 	}
+}
+//*varname：在表达式列表里展开；展开发生在列表求值处（calcExprList）
+class StarExpr extends Expression{
+	constructor(name){
+		super();
+		this.name = name;
+	}
+	calc(env){
+		return new Varname(this.name).calc(env);
+	}
+}
+//把表达式列表求值成 jua 值数组，星号项按迭代展开
+function calcExprList(env, exprs){
+	let out = [];
+	for(let expr of exprs){
+		if(expr instanceof StarExpr){
+			let iter = expr.calc(env)[Symbol.iterator]();
+			for(let r = iter.next(); !r.done; r = iter.next())
+				out.push(r.value);
+		}else{
+			out.push(expr.calc(env));
+		}
+	}
+	return out;
 }
 
 class LiteralNum extends Expression{
@@ -283,7 +321,7 @@ class Call extends Expression{
 	}
 	calc(env){
 		let fn = this.callee.calc(env);
-		let args = this.args.map(expr=>expr.calc(env));
+		let args = calcExprList(env, this.args);
 		return env.trackExpr(this, ()=>fn.call(args));
 	}
 }
@@ -455,9 +493,7 @@ class ArrayExpr extends Expression{
 		this.exprs = exprs;
 	}
 	calc(env){
-		//todo: StarExpr
-		let vals = this.exprs.map(e=>e.calc(env));
-		return new Jua_Array(vals);
+		return new Jua_Array(calcExprList(env, this.exprs));
 	}
 }
 class FunExpr extends Expression{
@@ -699,7 +735,7 @@ class Controller{
 }
 
 export {
-	LiteralNum, LiteralStr, Template, Keyword, Varname,
+	LiteralNum, LiteralStr, Template, Keyword, Varname, StarExpr,
 	OptionalPropRef, PropRef, MethWrapper, Subscription, Call, ObjExpr, ArrayExpr, FunExpr,
 	Assignment, UnitaryExpr, BinaryExpr, TernaryExpr,
 	Declarable, DeclarationItem, DeclarationList, LeftObj,

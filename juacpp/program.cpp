@@ -176,10 +176,8 @@ Value* MethWrapper::calc(Scope* env){
 }
 Value* OptionalMethCall::calc(Scope* env){
     auto obj = target->calc(env);
-    //null 时短路：方法名与实参都不求值
-    if(obj->type == Value::Null) return Null::getInst();
+    //取不到方法就是 null（目标为 null 时也取不到），此时实参不求值
     auto meth = obj->getProp(key);
-    //方法不存在时同样得到 null，实参也不求值
     if(!meth)return Null::getInst();
     auto list = args->calc(env);
     //接收者、方法与被求值的实参都要在调用期间保活

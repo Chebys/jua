@@ -56,7 +56,8 @@ let omSide = 0
 fun omArg(){ omSide += 1; return 1 }
 eq(null?:m(omArg()), null, 'null target short-circuits')
 eq(omSide, 0, 'arguments are not evaluated when the target is null')
-throws(fun(){ om?:nope() }, 'missing method throws')
+eq(om?:nope(omArg()), null, 'missing method gives null')
+eq(omSide, 0, 'arguments are not evaluated when the method is missing')
 
 // 二元运算：先左操作数的元方法，再右操作数的
 let Adder = class({__add(self, o){ return 'added' }})

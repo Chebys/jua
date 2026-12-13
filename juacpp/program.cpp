@@ -179,7 +179,8 @@ Value* OptionalMethCall::calc(Scope* env){
     //null 时短路：方法名与实参都不求值
     if(obj->type == Value::Null) return Null::getInst();
     auto meth = obj->getProp(key);
-    if(!meth)throw new JuaError(std::format("no method: {}", key));
+    //方法不存在时同样得到 null，实参也不求值
+    if(!meth)return Null::getInst();
     auto list = args->calc(env);
     //接收者、方法与被求值的实参都要在调用期间保活
     RootGuard guard(env->vm);

@@ -622,13 +622,13 @@ Expr* parseCond(TokensReader& reader){
     cl->reader.assetEnd();
     return cond;
 }
-FlexibleList* parseFlexExprList(TokensReader& reader, bool allowStar = true){
+FlexibleList* parseFlexExprList(TokensReader& reader){
     //可空，可尾随逗号，读完 reader。星号项可以出现任意多个、任意位置。
     std::vector<FlexItem> items;
     while(true){
         if(reader.end())return new FlexibleList(items);
         auto tok = reader.preview();
-        if(allowStar && tok && tok->str == "*"){
+        if(tok && tok->str == "*"){
             reader.read();
             auto name = reader.read();
             if(!name->isValidVarname)throw unexpected(name->str, "<varname>");

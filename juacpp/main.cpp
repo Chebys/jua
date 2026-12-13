@@ -195,7 +195,7 @@ int runRepl(){
             auto val = evalSingleExpression(body, replEnv);
             if(!val)
                 body->exec(replEnv);
-            else if(val->type != Value::Null){ //null 不写，免得 print 之后再补一行 null
+            else{
                 //输出可能走 toString 元方法，期间要保活这个值
                 RootGuard guard(&rt);
                 rt.gcRoots.push_back(val);

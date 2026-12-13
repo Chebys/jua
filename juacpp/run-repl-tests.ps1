@@ -37,10 +37,9 @@ $cases = @(
     @{ name = 'a call echoes its return value'
        input = @('let f = fun(x){ return x * 2 }', 'f(21)')
        want = '42' },
-    @{ name = 'null results are not echoed'
-       input = @('print(9)')
-       want = '9'
-       absent = 'null' }
+    @{ name = 'a null value is echoed'
+       input = @('let x = null', 'x')
+       want = 'null' }
 )
 
 $failed = 0
@@ -50,7 +49,7 @@ foreach ($c in $cases) {
     $ErrorActionPreference = 'Continue'
     $out = ($c.input | & $exe 2>&1 | Out-String)
     $ErrorActionPreference = $old
-    if ($out -like "*$($c.want)*" -and -not ($c.absent -and $out -like "*$($c.absent)*")) {
+    if ($out -like "*$($c.want)*") {
         'ok    ' + $c.name
     } else {
         $failed++

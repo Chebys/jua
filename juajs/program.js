@@ -122,13 +122,12 @@ class DeclarationList extends Declarable{
 		return rest;
 	}
 }
-//*varname：在表达式列表里展开；展开发生在列表求值处（calcExprList）
-class StarExpr extends Expression{
+//*varname：星号项不是表达式，只能出现在表达式列表里；展开发生在 calcExprList
+class StarItem{
 	constructor(name){
-		super();
 		this.name = name;
 	}
-	calc(env){
+	value(env){
 		return new Varname(this.name).calc(env);
 	}
 }
@@ -136,8 +135,8 @@ class StarExpr extends Expression{
 function calcExprList(env, exprs){
 	let out = [];
 	for(let expr of exprs){
-		if(expr instanceof StarExpr){
-			let iter = expr.calc(env)[Symbol.iterator]();
+		if(expr instanceof StarItem){
+			let iter = expr.value(env)[Symbol.iterator]();
 			for(let r = iter.next(); !r.done; r = iter.next())
 				out.push(r.value);
 		}else{
@@ -735,7 +734,7 @@ class Controller{
 }
 
 export {
-	LiteralNum, LiteralStr, Template, Keyword, Varname, StarExpr,
+	LiteralNum, LiteralStr, Template, Keyword, Varname, StarItem,
 	OptionalPropRef, PropRef, MethWrapper, Subscription, Call, ObjExpr, ArrayExpr, FunExpr,
 	Assignment, UnitaryExpr, BinaryExpr, TernaryExpr,
 	Declarable, DeclarationItem, DeclarationList, LeftObj,

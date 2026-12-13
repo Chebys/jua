@@ -1,7 +1,7 @@
 import {JuaSyntaxError} from 'jua/value';
 import {uniOperator, binOperator} from 'jua/operator';
 import {
-	UnitaryExpr, BinaryExpr, TernaryExpr, LiteralNum, LiteralStr, Template, Keyword, Varname, StarExpr,
+	UnitaryExpr, BinaryExpr, TernaryExpr, LiteralNum, LiteralStr, Template, Keyword, Varname, StarItem,
 	OptionalPropRef, PropRef, MethWrapper, Subscription, Call, ObjExpr, ArrayExpr, FunExpr, Assignment,
 	Declarable, DeclarationItem, DeclarationList, LeftObj,
 	ExprStatement, Declaration, Return, Break, Continue, IfStatement, SwitchStatement, CaseBlock, WhileStatement, ForStatement, Block, FunctionBody
@@ -429,7 +429,7 @@ function parseStatement(reader){
 						let exprs = parseFlexExprList(parened.reader);
 						if(exprs.length==0)
 							throw new JuaSyntaxError('Missing caseExpression');
-						if(exprs.some(e=>e instanceof StarExpr))
+						if(exprs.some(e=>e instanceof StarItem))
 							throw new JuaSyntaxError('case does not accept star expressions');
 						let block = parseBlockOrStatement(reader);
 						caseBlocks.push(new CaseBlock(exprs, block));
@@ -713,7 +713,7 @@ function parsePrimaryTail(head, reader){
 }
 function parseFlexExprList(reader){
 	//可空，允许尾随逗号；星号项可以任意多个、任意位置
-	//读完 reader，返回表达式（或 StarExpr）数组
+	//读完 reader，返回表达式（或星号项）数组
 	let list = [];
 	while(true){
 		if(reader.end())
@@ -723,7 +723,7 @@ function parseFlexExprList(reader){
 			let name = reader.read();
 			if(!name.isValidVarname)
 				throw new JuaSyntaxError('Expect varname after *');
-			list.push(new StarExpr(name.str));
+			list.push(new StarItem(name.str));
 		}else{
 			list.push(parseExpr(reader));
 		}

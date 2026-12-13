@@ -61,16 +61,16 @@ void Varname::declare(Scope* env, Value* val){
 }
 
 void FlexibleList::appendTo(Scope* env, jualist& list){
-    for(auto expr: exprs){
-        //星号表达式在列表里展开：*varname 的值必须可迭代（数组，或带 next 元方法的值）
-        if(auto star = dynamic_cast<StarExpr*>(expr)){
-            auto val = star->calc(env);
+    for(auto& item: items){
+        //星号项在列表里展开：*varname 的值必须可迭代（数组，或带 next 元方法的值）
+        if(item.star){
+            auto val = item.star->value(env);
             auto it = val->getIterator();
-            while(auto item = it->next()) list.push_back(item);
+            while(auto v = it->next()) list.push_back(v);
             delete it;
             continue;
         }
-        list.push_back(expr->calc(env));
+        list.push_back(item.expr->calc(env));
     }
 }
 jualist FlexibleList::calc(Scope* env){
@@ -141,7 +141,7 @@ void DeclarationList::rawDeclare(Scope* env, const jualist& vals){
         env->setProp(starName, new Array(env->vm, rest));
     }
 }
-Value* StarExpr::calc(Scope* env){
+Value* StarExpr::value(Scope* env){
     return var->calc(env);
 }
 

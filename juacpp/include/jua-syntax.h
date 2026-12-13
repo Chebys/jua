@@ -66,12 +66,12 @@ struct Varname: Expr, Declarable{
     void assign(Scope* env, Value* val);
     void declare(Scope* env, Value* val);
 };
-//*varname：在表达式列表里展开该变量的值，在灵活声明列表里接收多余的值。
-//展开发生在列表构造处（FlexibleList::appendTo），因此这里的 calc 只取值。
-struct StarExpr: Expr{
+//*varname：星号项不是表达式，只能出现在表达式列表里（或作为灵活声明列表末尾的剩余参数）。
+//展开发生在列表求值处（FlexibleList::appendTo），这里的 value 只取变量的值。
+struct StarExpr{
     Varname* var;
     StarExpr(Varname* v): var(v){}
-    Value* calc(Scope* env);
+    Value* value(Scope* env);
 };
 struct OptionalPropRef: Expr{
     Expr* expr;
@@ -144,15 +144,27 @@ struct TernaryExpr: Expr{
     TernaryExpr(Expr* c, Expr* t, Expr* f): condExpr(c), trueExpr(t), falseExpr(f){}
     Value* calc(Scope*);
 };
+//表达式列表的一项：表达式，或星号项
+struct FlexItem{
+    Expr* expr = nullptr;
+    StarExpr* star = nullptr;
+    FlexItem(Expr* e): expr(e){}
+    FlexItem(StarExpr* s): star(s){}
+};
 struct FlexibleList{
-    std::vector<Expr*> exprs;
-    FlexibleList(std::vector<Expr*>& list): exprs(list){};
-    FlexibleList(std::initializer_list<Expr*> list): exprs(list){};
+    std::vector<FlexItem> items;
+    FlexibleList(std::vector<FlexItem>& list): items(list){};
+    FlexibleList(std::vector<Expr*>& list){
+        for(auto e: list) items.emplace_back(e);
+    };
+    FlexibleList(std::initializer_list<Expr*> list){
+        for(auto e: list) items.emplace_back(e);
+    };
     jualist calc(Scope*);
     void appendTo(Scope*, jualist&);
     bool contains(Scope* env, Value* val){
-        for(auto expr: exprs){
-            if(*expr->calc(env) == val) return true;
+        for(auto& item: items){
+            if(*item.expr->calc(env) == val) return true;
         }
         return false;
     }

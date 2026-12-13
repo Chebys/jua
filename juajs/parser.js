@@ -429,8 +429,6 @@ function parseStatement(reader){
 						let exprs = parseFlexExprList(parened.reader);
 						if(exprs.length==0)
 							throw new JuaSyntaxError('Missing caseExpression');
-						if(exprs.some(e=>e instanceof StarItem))
-							throw new JuaSyntaxError('case does not accept star expressions');
 						let block = parseBlockOrStatement(reader);
 						caseBlocks.push(new CaseBlock(exprs, block));
 					}else if(nextStr=='else'){

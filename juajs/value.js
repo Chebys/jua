@@ -169,7 +169,7 @@ class Jua_Obj extends Jua_Val{
 		if(hasFn)
 			return hasFn.call([this, key]);
 		if(key.type!='string')
-			throw 'Expect string as key for ordinary object';
+			throw new JuaTypeError('Expect string as key for ordinary object');
 		return this.getProp(key.toString()) ? Jua_Bool.true : Jua_Bool.false;
 	}
 	getItem(key){
@@ -433,9 +433,14 @@ class Jua_Array extends Jua_Obj{
 			i += this.items.length;
 		return i;
 	}
-	//todo: hasItem
-	getItem(key){
-		let i = this.correctIndex(key);
+	hasItem(key){
+		for(let item of this.items){
+			if(item.equalTo(key))
+				return Jua_Bool.true;
+		}
+		return Jua_Bool.false;
+	}
+	getItem(key){		let i = this.correctIndex(key);
 		return this.items[i];
 	}
 	setItem(key, val){ //不允许空槽，不改变长度

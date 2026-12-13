@@ -612,9 +612,13 @@ class CaseBlock{
 	}
 	match(env, val){
 		for(let expr of this.exprs){
-			let cval = expr.calc(env);
-			if(val.equalTo(cval))
+			//星号项不展开，而是判断 val 是否为目标值的成员（hasItem）
+			if(expr instanceof StarItem){
+				if(expr.value(env).hasItem(val).toBoolean())
+					return true;
+			}else if(val.equalTo(expr.calc(env))){
 				return true;
+			}
 		}
 	}
 }

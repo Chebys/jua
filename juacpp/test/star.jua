@@ -34,6 +34,22 @@ eq(more:join(','), '20,30', 'destructuring collects the rest')
 let [p, *q] = [5]
 eq(q:len(), 0, 'destructuring rest can be empty')
 
+// ---- case 条件里的星号项：成员判断，不展开 ----
+let vowels = 'aeiou'
+let hit = 0
+switch('e') case(*vowels){ hit = 1 }
+eq(hit, 1, 'case star matches a string member')
+hit = 0
+switch('z') case(*vowels){ hit = 1 }
+eq(hit, 0, 'case star rejects a non-member')
+let nums = [1, 2, 3]
+hit = 0
+switch(2) case(*nums){ hit = 1 }
+eq(hit, 1, 'case star matches an array member')
+hit = 0
+switch(9) case(1, *nums){ hit = 1 }
+eq(hit, 0, 'case mixes expression and star items')
+
 // ---- 展开要求可迭代（属性迭代只属于 for）----
 let num = 1
 throws(fun(){ two(*num) }, 'spreading a number throws')

@@ -1064,7 +1064,7 @@ Statement* parseStatement(TokensReader& reader){
                     auto next = reader.read();
                     if(next->type!=Token::PAREN)throw unexpected(next->str, "(...)");
                     auto cl = static_cast<Enclosure*>(next);
-                    auto cond = parseFlexExprList(cl->reader, false); //case 不接受星号项
+                    auto cond = parseFlexExprList(cl->reader); //case 里的星号项表示成员判断
                     if(cond->items.empty())throw new JuaSyntaxError("Empty case condition", -1, -1, -1);
                     auto block = parseBlockOrStatement(reader);
                     cases.push_back(new CaseBlock(cond, block));

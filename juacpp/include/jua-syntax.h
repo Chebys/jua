@@ -163,8 +163,13 @@ struct FlexibleList{
     jualist calc(Scope*);
     void appendTo(Scope*, jualist&);
     bool contains(Scope* env, Value* val){
+        //星号项不展开，而是判断 val 是否为目标值的成员（hasItem）
         for(auto& item: items){
-            if(*item.expr->calc(env) == val) return true;
+            if(item.star){
+                if(item.star->value(env)->hasItem(val)->toBoolean()) return true;
+            }else if(*item.expr->calc(env) == val){
+                return true;
+            }
         }
         return false;
     }

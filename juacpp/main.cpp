@@ -146,6 +146,15 @@ static InputStatus tryParse(const std::string& source, FunctionBody** body, JuaS
     }
 }
 
+// 单个表达式语句：REPL 直接把它的值写出来。
+// 不是表达式语句时返回 nullptr（jua 的值不会是 nullptr，null 也是单例）。
+static Value* evalSingleExpression(FunctionBody* body, Scope* env){
+    if(body->statements.size() != 1) return nullptr;
+    auto stmt = dynamic_cast<ExprStatement*>(body->statements[0]);
+    if(!stmt) return nullptr;
+    return stmt->expr->calc(env);
+}
+
 // REPL：读到能构成完整语句时立即执行，不再依赖分号。
 int runRepl(){
     cout << "Jua REPL. Input runs as soon as it forms a complete statement.\n";
@@ -183,7 +192,15 @@ int runRepl(){
             continue;
         }
         try{
-            body->exec(replEnv);
+            auto val = evalSingleExpression(body, replEnv);
+            if(!val)
+                body->exec(replEnv);
+            else if(val->type != Value::Null){ //null 不写，免得 print 之后再补一行 null
+                //输出可能走 toString 元方法，期间要保活这个值
+                RootGuard guard(&rt);
+                rt.gcRoots.push_back(val);
+                rt.j_stdout({val});
+            }
         }catch(JuaError* e){
             rt.j_stderr(e);
             delete e;

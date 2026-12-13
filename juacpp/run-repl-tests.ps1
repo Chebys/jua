@@ -30,7 +30,17 @@ $cases = @(
        want = 'alive' },
     @{ name = 'variables survive across statements'
        input = @('let v = 40', 'v += 2', 'print(v)')
-       want = '42' }
+       want = '42' },
+    @{ name = 'a lone expression statement echoes its value'
+       input = @('1 + 2')
+       want = '3' },
+    @{ name = 'a call echoes its return value'
+       input = @('let f = fun(x){ return x * 2 }', 'f(21)')
+       want = '42' },
+    @{ name = 'null results are not echoed'
+       input = @('print(9)')
+       want = '9'
+       absent = 'null' }
 )
 
 $failed = 0
@@ -40,7 +50,7 @@ foreach ($c in $cases) {
     $ErrorActionPreference = 'Continue'
     $out = ($c.input | & $exe 2>&1 | Out-String)
     $ErrorActionPreference = $old
-    if ($out -like "*$($c.want)*") {
+    if ($out -like "*$($c.want)*" -and -not ($c.absent -and $out -like "*$($c.absent)*")) {
         'ok    ' + $c.name
     } else {
         $failed++

@@ -33,13 +33,13 @@ $cases = @(
        want = '42' },
     @{ name = 'a lone expression statement echoes its value'
        input = @('1 + 2')
-       want = '=> 3' },
+       want = '> 3' },
     @{ name = 'a call echoes its return value'
        input = @('let f = fun(x){ return x * 2 }', 'f(21)')
-       want = '=> 42' },
+       want = '> 42' },
     @{ name = 'a null value is echoed'
        input = @('let x = null', 'x')
-       want = '=> null' }
+       want = '> null' }
 )
 
 $failed = 0

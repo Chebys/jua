@@ -167,7 +167,7 @@ int runRepl(){
 
     std::string buffer;
     while(true){
-        cout << (buffer.empty() ? "> " : "... ") << std::flush;
+        cout << (buffer.empty() ? ">>> " : "... ") << std::flush;
         std::string line;
         if(!std::getline(std::cin, line)) break; // EOF：丢弃未完成的输入并退出
         if(buffer.empty()){
@@ -200,7 +200,7 @@ int runRepl(){
                 RootGuard guard(&rt);
                 rt.gcRoots.push_back(val);
                 //加标记，与 print 的输出区分开
-                cout << "=> " << renderForPrint(val) << '\n';
+                cout << "> " << renderForPrint(val) << '\n';
             }
         }catch(JuaError* e){
             rt.j_stderr(e);

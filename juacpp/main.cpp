@@ -206,10 +206,11 @@ static Value* evalSingleExpression(FunctionBody* body, Scope* env){
 }
 
 // REPL：读到能构成完整语句时立即执行，不再依赖分号。
-int runRepl(){
+int runRepl(bool strict){
     cout << "Jua REPL. Input runs as soon as it forms a complete statement.\n";
     cout << "Type 'exit' to quit, Ctrl+D (Ctrl+Z on Windows) to leave.\n";
     JuaRuntime rt("<repl>");
+    rt.strictMode = strict;
     //整个 REPL 会话共用一个作用域，上一行声明的变量下一行才能用。
     //它是宿主长期持有的值，必须登记为 GC 根，否则会被回收。
     auto replEnv = new Scope(rt._G);
@@ -268,11 +269,40 @@ int runRepl(){
 int main(int argc, char* argv[]){
     SetConsoleToUTF8();
     initColor();
-    if(argc <= 1) return runRepl();
+
+    // 选项：--strict / --no-strict 决定模式。省略时：REPL 非严格、运行模块严格。
+    // 其余第一个非选项参数是模块名。
+    bool modeSet = false;
+    bool strict = true;
+    bool haveModule = false;
+    std::string module;
+    for(int i=1; i<argc; i++){
+        std::string arg = argv[i];
+        if(arg == "--strict"){
+            strict = true;
+            modeSet = true;
+        }else if(arg == "--no-strict"){
+            strict = false;
+            modeSet = true;
+        }else if(arg.rfind("--", 0) == 0){
+            std::cerr << "未知选项：" << arg << '\n';
+            std::cerr << "用法：jua [--strict | --no-strict] [模块名]\n";
+            return 2;
+        }else if(!haveModule){
+            module = arg;
+            haveModule = true;
+        }else{
+            std::cerr << "多余的参数：" << arg << '\n';
+            return 2;
+        }
+    }
+    if(!haveModule)
+        return runRepl(modeSet ? strict : false);
 
     //带参数：运行一个模块。退出码 0 = 成功，1 = 失败，2 = 用法错误
     try{
-        JuaRuntime rt(argv[1]);
+        JuaRuntime rt(module.c_str());
+        rt.strictMode = modeSet ? strict : true;
         rt.run();
         return rt.failed ? 1 : 0;
     }catch(JuaError* e){

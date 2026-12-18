@@ -14,6 +14,9 @@ namespace Jua {
     //全部指针成员都必须初始化：任何未初始化的成员被当作 GC 根时，
     //都会让标记阶段去解引用栈上的垃圾值（历史 bug，见 改进清单 附C #16）
     Scope* _G = nullptr;
+    //严格模式：为未声明的变量赋值时报错。非严格模式下改为在全局作用域上创建变量。
+    //由宿主设置（官方实现的命令行开关见 main.cpp）
+    bool strictMode = true;
     Object* classProto = nullptr;
     Object* StringProto = nullptr;
     Object* NumberProto = nullptr;

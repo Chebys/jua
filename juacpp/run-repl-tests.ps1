@@ -39,7 +39,14 @@ $cases = @(
        want = '> 42' },
     @{ name = 'a null value is echoed'
        input = @('let x = null', 'x')
-       want = '> null' }
+       want = '> null' },
+    @{ name = 'undeclared assignment works in the default repl'
+       input = @('x = 1', 'x')
+       want = '> 1' },
+    @{ name = 'strict mode rejects undeclared assignment'
+       args = @('--strict')
+       input = @('x = 1')
+       want = 'ReferenceError' }
 )
 
 $failed = 0
@@ -47,7 +54,9 @@ foreach ($c in $cases) {
     # native stderr (the expected syntax error) must not abort the loop
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    $out = ($c.input | & $exe 2>&1 | Out-String)
+    $runArgs = @()
+    if ($c.args) { $runArgs = @($c.args) }
+    $out = ($c.input | & $exe @runArgs 2>&1 | Out-String)
     $ErrorActionPreference = $old
     if ($out -like "*$($c.want)*") {
         'ok    ' + $c.name

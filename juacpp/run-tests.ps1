@@ -29,11 +29,14 @@ try {
         $firstLine = Get-Content -LiteralPath $f.FullName -TotalCount 1
         $expectError = $null
         if ($firstLine -match '^//\s*expect-error:\s*(.+)$') { $expectError = $Matches[1].Trim() }
+        # // no-strict：用非严格模式运行这个用例（平时模块默认严格）
+        $runArgs = @()
+        if ($firstLine -match '^//\s*no-strict\s*$') { $runArgs = @('--no-strict') }
 
         # native stderr must not abort the loop, so relax EAP just for the call
         $old = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
-        $out = & $exePath $f.BaseName 2>&1
+        $out = & $exePath @runArgs $f.BaseName 2>&1
         $code = $LASTEXITCODE
         $ErrorActionPreference = $old
         $text = ($out | Out-String)

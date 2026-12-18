@@ -477,6 +477,11 @@ void Scope::assign(const string& key, Value* val){
             return;
         }
     }
+    //非严格模式：未声明的变量赋值落到全局作用域（创建全局变量）
+    if(!vm->strictMode){
+        vm->_G->setProp(key, val);
+        return;
+    }
     //必须抛 JuaError*：try() 只 catch 这种类型
     throw new JuaRefError("Variable not found: " + key);
 }

@@ -1,0 +1,12 @@
+// no-strict
+// 非严格模式：给未声明的变量赋值会在全局作用域上创建它
+let {eq} = require 'harness'
+
+notDeclaredAnywhere = 1
+eq(notDeclaredAnywhere, 1, '未声明变量赋值成功')
+eq(notDeclaredAnywhere is null, false, '值已写入')
+
+// 读取未声明的变量在非严格模式下仍然报错
+let r = try{ return stillUndeclared }
+eq(r.status, false, '读取未声明变量会失败')
+eq(r.error is ReferenceError, true, '错误是 ReferenceError')

@@ -199,7 +199,8 @@ int runRepl(){
                 //输出可能走 toString 元方法，期间要保活这个值
                 RootGuard guard(&rt);
                 rt.gcRoots.push_back(val);
-                rt.j_stdout({val});
+                //加标记，与 print 的输出区分开
+                cout << "=> " << renderForPrint(val) << '\n';
             }
         }catch(JuaError* e){
             rt.j_stderr(e);

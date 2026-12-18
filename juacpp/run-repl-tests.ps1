@@ -56,6 +56,11 @@ foreach ($c in $cases) {
         'FAIL  ' + $c.name + " (expected '$($c.want)')"
         $out -split "`r?`n" | ForEach-Object { '      ' + $_ }
     }
+    # 管道输出不是终端，不应该带 ANSI 颜色序列
+    if ($out.Contains([char]27)) {
+        $failed++
+        'FAIL  ' + $c.name + ' (ANSI escape found in piped output)'
+    }
 }
 
 ''

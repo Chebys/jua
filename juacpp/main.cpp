@@ -1,11 +1,18 @@
 #include <iostream>
 #include <fstream>
 #include <filesystem>
+#include <cstdlib>
 #include "jua-vm.h"
 #include "jua-syntax.h"
 
 #ifdef _WIN32
 #include <windows.h>
+#include <io.h>
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+#else
+#include <unistd.h>
 #endif
 
 using namespace Jua;
@@ -18,6 +25,49 @@ static void SetConsoleToUTF8(){
     SetConsoleCP(CP_UTF8);        // 输入编码
 #endif
 }
+
+// 终端颜色：只在真正的终端上输出 ANSI 序列；管道/重定向与 NO_COLOR 时关闭。
+// Windows 控制台还要先打开虚拟终端处理，老控制台打不开就退回无色。
+static bool colorOut = false;
+static bool colorErr = false;
+static bool enableVT(DWORD id){
+#ifdef _WIN32
+    HANDLE h = GetStdHandle(id);
+    DWORD mode;
+    if(!GetConsoleMode(h, &mode)) return false;
+    if(mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) return true;
+    return SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
+#else
+    return true;
+#endif
+}static bool isTerminal(FILE* f){
+#ifdef _WIN32
+    return _isatty(_fileno(f)) != 0;
+#else
+    return isatty(fileno(f)) != 0;
+#endif
+}
+static void initColor(){
+    bool noColor = false;
+    if(const char* env = std::getenv("NO_COLOR"))
+        noColor = *env != '\0';
+#ifdef _WIN32
+    colorOut = !noColor && isTerminal(stdout) && enableVT(STD_OUTPUT_HANDLE);
+    colorErr = !noColor && isTerminal(stderr) && enableVT(STD_ERROR_HANDLE);
+#else
+    colorOut = !noColor && isTerminal(stdout);
+    colorErr = !noColor && isTerminal(stderr);
+#endif
+}
+static const char* RESET = "\x1b[0m";
+static std::string paint(bool enabled, const char* code, const std::string& s){
+    if(!enabled) return s;
+    return std::string(code) + s + RESET;
+}
+// 颜色代码：提示青、回显灰、错误与回溯用红（#ce4b53，标准红 #c50f1f 与淡红 #d78787 的平均）
+static const char* CYAN = "\x1b[36m";
+static const char* GRAY = "\x1b[90m";
+static const char* RED = "\x1b[38;2;206;75;83m";
 
 // print 的转换由宿主决定（见 抽象操作.md），不必等于 ToString。
 // 官方实现：没有 toString 元方法的对象显示其键，便于调试。
@@ -100,7 +150,7 @@ struct JuaRuntime: VM{
     }
     static void printFrames(const JuaError* err){
         for(auto& frame: err->frames)
-            std::cerr << "    at " << frame << '\n';
+            std::cerr << paint(colorErr, RED, "    at " + frame) << '\n';
     }
     void j_stderr(JuaError* err){
         //错误走 stderr，并标记本次运行失败；CLI 模式据此给出退出码
@@ -108,7 +158,7 @@ struct JuaRuntime: VM{
         //throw 出来的 Error 对象按它自己的 toString 打印
         if(auto withVal = dynamic_cast<JuaErrorWithVal*>(err)){
             if(withVal->val && withVal->val->isInst(ErrorProto)){
-                std::cerr << withVal->val->toString() << '\n';
+                std::cerr << paint(colorErr, RED, withVal->val->toString()) << '\n';
                 printFrames(err);
                 std::cerr.flush();
                 failed = true;
@@ -116,9 +166,9 @@ struct JuaRuntime: VM{
             }
         }
         if(auto syn = dynamic_cast<JuaSyntaxError*>(err))
-            std::cerr << syn->toDebugString() << '\n'; //带行列号
+            std::cerr << paint(colorErr, RED, syn->toDebugString()) << '\n'; //带行列号
         else
-            std::cerr << errorName(err) << ": " << err->message << '\n';
+            std::cerr << paint(colorErr, RED, std::string(errorName(err)) + ": " + err->message) << '\n';
         printFrames(err);
         std::cerr.flush();
         failed = true;
@@ -167,7 +217,7 @@ int runRepl(){
 
     std::string buffer;
     while(true){
-        cout << (buffer.empty() ? ">>> " : "... ") << std::flush;
+        cout << paint(colorOut, CYAN, buffer.empty() ? ">>> " : "... ") << std::flush;
         std::string line;
         if(!std::getline(std::cin, line)) break; // EOF：丢弃未完成的输入并退出
         if(buffer.empty()){
@@ -199,8 +249,8 @@ int runRepl(){
                 //输出可能走 toString 元方法，期间要保活这个值
                 RootGuard guard(&rt);
                 rt.gcRoots.push_back(val);
-                //加标记，与 print 的输出区分开
-                cout << "> " << renderForPrint(val) << '\n';
+                //加标记，与 print 的输出区分开；只给前缀上色，值本身保持原样
+                cout << paint(colorOut, GRAY, "> ") << renderForPrint(val) << '\n';
             }
         }catch(JuaError* e){
             rt.j_stderr(e);
@@ -217,6 +267,7 @@ int runRepl(){
 
 int main(int argc, char* argv[]){
     SetConsoleToUTF8();
+    initColor();
     if(argc <= 1) return runRepl();
 
     //带参数：运行一个模块。退出码 0 = 成功，1 = 失败，2 = 用法错误
